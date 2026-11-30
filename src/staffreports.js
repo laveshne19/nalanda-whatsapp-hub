@@ -41,7 +41,12 @@ async function readWorkbook(buf) {
   wb.eachSheet((ws) => {
     const rows = [];
     ws.eachRow({ includeEmpty: true }, (row) => {
-      const vals = row.values.slice(1).map(plain);
+      // a merged title cell repeats its text in every cell it covers: keep it only in the first one
+      const vals = [];
+      row.eachCell({ includeEmpty: true }, (cell, col) => {
+        vals[col - 1] = cell.isMerged && cell.master && cell.master.address !== cell.address ? null : plain(cell.value);
+      });
+      for (let i = 0; i < vals.length; i++) if (vals[i] === undefined) vals[i] = null;
       while (vals.length && vals[vals.length - 1] === null) vals.pop();
       rows.push(vals);
     });

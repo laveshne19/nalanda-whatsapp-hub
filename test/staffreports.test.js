@@ -71,3 +71,21 @@ test('a link that does not return an Excel file is reported in the log and nothi
   assert.equal(await maybeSendStaffReports(deps), 0);
   assert.equal(sent.length, 0);
 });
+
+test('a merged title row is read once, not repeated across every column', async () => {
+  const { readWorkbook } = require('../src/staffreports');
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('S');
+  ws.addRow(['TITLE OF THE SHEET']);
+  ws.mergeCells('A1:E1');
+  ws.addRow(['As of 26 Nov 2026 | 5 parties']);
+  ws.mergeCells('A2:E2');
+  ws.addRow(['#', 'Party', 'City', 'Mobile', 'Total Outstanding']);
+  ws.addRow([1, 'Raj Enterprises', 'Chandigarh', '9694996386', 464708]);
+  const buf = Buffer.from(await wb.xlsx.writeBuffer());
+  const rows = (await readWorkbook(buf)).get('S');
+  assert.deepEqual(rows[0], ['TITLE OF THE SHEET']);
+  assert.deepEqual(rows[1], ['As of 26 Nov 2026 | 5 parties']);
+  assert.deepEqual(rows[3], [1, 'Raj Enterprises', 'Chandigarh', '9694996386', 464708]);
+});
