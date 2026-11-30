@@ -31,3 +31,12 @@ Broadcast messages to a list of numbers (for example 100 a day) will be a separa
 - Each morning the office job publishes a small JSON file (Google Drive link, setting STAFF_UPDATE_URL). The hub sends every salesperson their own sales target, achievement, collection and outstanding, once a day, only when the file is new.
 - The Ludhiana team's group is sent from the payment-reminders number (PAYMENTS_OPENWA_KEY and PAYMENTS_SESSION_ID).
 - Every 30 minutes the hub reads new payment screenshots in the payments group, reads the amount inside each picture, and keeps a log of date, party name and amount. The owner gets a summary each evening at 8 PM. Amounts it cannot read are marked, never guessed.
+
+## Talking to a customer like a person (added 0.8.0)
+
+- When someone sends a product picture, a voice note, a file, or writes what they are looking for ("Fireboltt quest watch needed", "price of echo spot"), the bot does not just say "passed to our team". It talks like a person from the shop and finds out what they need: how many pieces, the budget per piece, and for bigger orders (10 or more) the purpose and the delivery city and date.
+- It asks at most two things at a time, never the same thing more than twice, and stops after four questions. It repeats back what it understood ("20 pieces, noted").
+- When it has enough, it thanks the customer, says the team will check the best price and delivery time and reply, and sends the owner a short summary (product, quantity, budget, purpose, delivery, and the customer's first message). Orders of 10 or more are marked "call them" and the customer is told someone will also call.
+- From then on a person is in charge of that chat: the bot stays silent, including for pictures and voice notes (it used to reply even then).
+- Several pictures sent in a row get one question, not one each.
+- Voice notes: the bot says it cannot listen to them and asks for the details in writing.

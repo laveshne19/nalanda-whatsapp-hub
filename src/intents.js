@@ -3,6 +3,8 @@
 // Deterministic intent rules. No AI model reads customer messages, so nothing
 // a customer writes leaves this server. Rules cover English and common Hinglish.
 
+const { PRODUCT_WORDS, NEED_WORDS } = require('./qualify');
+
 const ORDER_NO_PREFIXED = /(?:#|order\s*(?:no\.?|number|id)?\s*[:\-]?\s*)(\d{3,8})\b/i;
 const ORDER_NO_BARE = /\b(\d{3,8})\b/;
 
@@ -62,6 +64,8 @@ function classify(text) {
     return { intent: orderNumber && /^\s*(order\s*)?#?\d+\s*$/i.test(t) ? 'tracking' : 'order', orderNumber };
   }
   if (orderNumber && /^\s*#?\d{3,8}\s*$/.test(t)) return { intent: 'tracking', orderNumber };
+  // someone telling us what they are looking for: a product word, and either a need word or a short message
+  if (PRODUCT_WORDS.test(t) && (NEED_WORDS.test(t) || t.split(/\s+/).length <= 10)) return { intent: 'need', orderNumber: null };
   if (RE.greeting.test(t)) return { intent: 'menu', orderNumber: null };
   return { intent: 'unknown', orderNumber: null };
 }

@@ -143,11 +143,70 @@ test('groups, status posts and own messages are ignored', async () => {
   assert.equal(sent.length, 0);
 });
 
-test('images and voice notes go to a person', async () => {
+test('a picture gets a human question about what they need, and staff hear about it', async () => {
   const { deps, sent } = setup();
   await handleEvent(msg('', { type: 'image' }), deps);
-  assert.match(sent[0].text, /passed this to our team/);
-  assert.match(sent[1].text, /^\[Media message\]/);
+  assert.match(sent[0].text, /Thanks for sharing the product picture/);
+  assert.match(sent[0].text, /how many pieces/i);
+  assert.match(sent[0].text, /budget/i);
+  assert.doesNotMatch(sent[0].text, /passed this to our team/);
+  assert.match(sent[1].text, /^\[Customer sent a picture, asked what they need\]/);
+});
+
+test('two pictures in a row get one question, not two', async () => {
+  const { deps, sent } = setup();
+  await handleEvent(msg('', { type: 'image' }), deps);
+  const r = await handleEvent(msg('', { type: 'image' }), deps);
+  assert.equal(r.action, 'qualify_more_media');
+  assert.equal(sent.filter((s) => s.chatId === CUSTOMER).length, 1);
+});
+
+test('a voice note is answered kindly and asked to be typed', async () => {
+  const { deps, sent } = setup();
+  await handleEvent(msg('', { type: 'ptt' }), deps);
+  assert.match(sent[0].text, /cannot listen to voice messages/);
+  assert.match(sent[0].text, /type/i);
+});
+
+test('the whole chat: ask, learn quantity and budget, then pass to the team with a summary', async () => {
+  const { deps, sent } = setup();
+  await handleEvent(msg('', { type: 'image' }), deps);
+  const r2 = await handleEvent(msg('20 pieces, budget 7000 each'), deps);
+  assert.equal(r2.intent, 'qualify'); // a bigger order: one more friendly question about the purpose
+  const r3 = await handleEvent(msg('for diwali gifting to our clients'), deps);
+  assert.equal(r3.intent, 'qualify'); // and the delivery city and date
+  const r4 = await handleEvent(msg('Chandigarh, by 10 Dec'), deps);
+  assert.equal(r4.intent, 'qualified');
+  const toCustomer = sent.filter((s) => s.chatId === CUSTOMER).map((s) => s.text);
+  assert.match(toCustomer[toCustomer.length - 1], /Thank you, that gives me a clear idea/);
+  assert.match(toCustomer[toCustomer.length - 1], /someone from our team will also call you/);
+  const staff = sent.filter((s) => s.chatId === '919999900000@c.us').map((s) => s.text).pop();
+  assert.match(staff, /Customer requirement \(10\+ pieces, call them\)/);
+  assert.match(staff, /quantity: 20/);
+  assert.match(staff, /budget: about ₹7,000 per piece/);
+  assert.match(staff, /purpose: gifting/);
+  assert.match(staff, /delivery: Chandigarh, by 10 Dec/);
+  // a person is now in charge: the bot stays quiet, even for pictures
+  const r5 = await handleEvent(msg('', { type: 'image' }), deps);
+  assert.equal(r5.action, 'human_handling');
+});
+
+test('a small order ends quickly once quantity and budget are known', async () => {
+  const { deps, sent } = setup();
+  await handleEvent(msg('Fireboltt quest watch needed'), deps);
+  const r = await handleEvent(msg('3 pieces, around 4000 each'), deps);
+  assert.equal(r.intent, 'qualified');
+  assert.doesNotMatch(sent.filter((s) => s.chatId === CUSTOMER).pop().text, /call you/);
+});
+
+test('a product need in words starts the same friendly chat and asks only what is missing', async () => {
+  const { deps, sent } = setup();
+  await handleEvent(msg('Fireboltt quest watch active black needed'), deps);
+  assert.match(sent[0].text, /how many pieces/i);
+  const r = await handleEvent(msg('5'), deps);
+  assert.equal(r.intent, 'qualify');
+  assert.match(sent.filter((s) => s.chatId === CUSTOMER)[1].text, /5 pieces, noted/);
+  assert.match(sent.filter((s) => s.chatId === CUSTOMER)[1].text, /price range/);
 });
 
 test('reply budget stops a runaway loop', async () => {

@@ -3,6 +3,7 @@ const { classify, extractOrderNumber } = require('./intents');
 const { T, orderStatus, staffNote, leadNew, leadAlert } = require('./templates');
 const { lookupOrder, findRecentOrderByPhone, phoneKey } = require('./shopify');
 const leads = require('./leads');
+const qualify = require('./qualify');
 const { buildReport, leadsText } = require('./report');
 const { notifyStaff, sendDirect } = require('./notify');
 
@@ -85,15 +86,21 @@ async function handleEvent(payload, deps) {
     return { action: 'ignored_automated' };
   }
 
+  // a person is already talking to this customer: stay out of it, whatever they send
+  if (state.handoffActive(chatId, now)) return { action: 'human_handling' };
+
   const textual = !data.type || data.type === 'chat' || data.type === 'text';
   if (!textual && !body) {
-    // images, voice notes and documents go to a person
-    return reply(deps, chatId, T.human(config.businessHours), 'media', now, {
-      handoff: { kind: 'Media message', phone, body: `(${data.type || 'media'})` },
-    });
+    // pictures, voice notes and documents: ask what they need in a human way, once
+    const open = state.peekPending(chatId, now);
+    if (open && open.kind === 'qualify') {
+      open.meta.pics = (open.meta.pics || 1) + 1;
+      state.setPending(chatId, 'qualify', 24 * HOUR, now, open.meta);
+      return { action: 'qualify_more_media' };
+    }
+    const kind = /^(ptt|audio|voice)$/.test(data.type || '') ? 'voice' : /^(document)$/.test(data.type || '') ? 'document' : 'picture';
+    return startQualify({ deps, chatId, phone, body: '', source: kind, now, note: `Customer sent a ${kind === 'picture' ? 'picture' : kind === 'voice' ? 'voice note' : 'file'}` });
   }
-
-  if (state.handoffActive(chatId, now)) return { action: 'human_handling' };
 
   const { intent, orderNumber } = classify(body);
 
@@ -131,7 +138,8 @@ async function handleEvent(payload, deps) {
     case 'menu':
       return reply(deps, chatId, T.menu(), intent, now);
     case 'order':
-      return reply(deps, chatId, T.order(), intent, now);
+    case 'need':
+      return startQualify({ deps, chatId, phone, body, source: 'text', now });
     case 'bulk':
       state.setPending(chatId, 'bulk_details', 24 * HOUR, now);
       state.bump('bulk', now);
@@ -203,6 +211,23 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
     });
   }
 
+  if (pending.kind === 'qualify') {
+    if (['human', 'cancel', 'tracking', 'support', 'bulk'].includes(intent) && intent !== 'bulk') return null;
+    const meta = pending.meta || { have: {}, asked: [] };
+    const r = qualify.step(meta, body);
+    if (!r.done) {
+      state.setPending(chatId, 'qualify', 24 * HOUR, now, r.meta);
+      return reply(deps, chatId, r.text, 'qualify', now);
+    }
+    state.clearPending(chatId);
+    state.bump('qualified', now);
+    const who = `+${phone || 'unknown'}`;
+    return reply(deps, chatId, r.text, 'qualified', now, {
+      startHandoff: true,
+      staffText: staffNote(r.big ? 'Customer requirement (10+ pieces, call them)' : 'Customer requirement', who, `${r.summary}\nFirst message: ${r.meta.first || '(picture or file)'}`),
+    });
+  }
+
   if (pending.kind === 'cancel_ask_number') {
     state.clearPending(chatId);
     const n = extractOrderNumber(body);
@@ -228,6 +253,22 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
     return null;
   }
   return null;
+}
+
+// ---------------------------------------------------------------- finding out what the customer needs
+
+async function startQualify({ deps, chatId, phone, body, source, now, note }) {
+  const r = qualify.start(body, source);
+  if (r.done) {
+    deps.state.bump('qualified', now);
+    return reply(deps, chatId, r.text, 'qualified', now, {
+      startHandoff: true,
+      staffText: staffNote('Customer requirement', `+${phone || 'unknown'}`, `${r.summary}\nFirst message: ${body || '(picture or file)'}`),
+    });
+  }
+  deps.state.setPending(chatId, 'qualify', 24 * HOUR, now, r.meta);
+  deps.state.bump('qualify_started', now);
+  return reply(deps, chatId, r.text, 'qualify', now, note ? { handoff: { kind: note + ', asked what they need', phone, body: '' } } : {});
 }
 
 // ---------------------------------------------------------------- tracking and cancellation
