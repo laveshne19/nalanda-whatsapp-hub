@@ -20,6 +20,10 @@ const T = {
 
   askOrderNumber: () => 'Sure, I can check that. Please send your order number, for example #1234.',
 
+  askInvoiceOrder: () => 'Sure, I will send your bill. Please share your order number, for example #1234.',
+  invoiceSent: (n) => `Here is the bill for order #${n}. Let me know if anything in it needs correcting.`,
+  invoiceFailed: () => 'I could not prepare the bill just now. I have asked our team to send it to you shortly.',
+
   notFound: (n) =>
     `I could not find order #${n}. Please check the number and send it again, or reply 4 to talk to our team.`,
 

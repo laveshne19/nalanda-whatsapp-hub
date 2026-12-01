@@ -41,6 +41,7 @@ function fromEnv(env = process.env) {
     // Alerts for bulk enquiries, cancellations and leads go here. Also the only chat allowed to
     // ask the bot for the report ("report", "leads", "done REF").
     staffChat: (env.STAFF_CHAT_ID || '').trim() || null,
+    seller: { name: (env.SELLER_NAME || 'Nalanda Enterprises').trim(), gstin: (env.SELLER_GSTIN || '').trim(), address: (env.SELLER_ADDRESS || '').trim() },
     wholesaleContact: (env.WHOLESALE_CONTACT || '').trim() || null,
     reportHourIst: Number(env.REPORT_HOUR_IST || 20),
     backlog: {

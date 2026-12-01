@@ -4,6 +4,7 @@ const { T, orderStatus, staffNote, leadNew, leadAlert } = require('./templates')
 const { lookupOrder, findRecentOrderByPhone, phoneKey } = require('./shopify');
 const leads = require('./leads');
 const qualify = require('./qualify');
+const { buildInvoicePdf } = require('./invoice');
 const { buildReport, leadsText } = require('./report');
 const { notifyStaff, sendDirect } = require('./notify');
 
@@ -160,6 +161,8 @@ async function handleEvent(payload, deps) {
       return handleCancel({ deps, chatId, phone, body, orderNumber, now });
     case 'order_status':
       return handleOrderStatus({ deps, chatId, phone, body, orderNumber, now });
+    case 'invoice':
+      return handleInvoice({ deps, chatId, phone, body, orderNumber, now });
     case 'tracking':
       return handleTracking({ deps, chatId, phone, body, orderNumber, now });
     default:
@@ -226,6 +229,13 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
       startHandoff: true,
       staffText: staffNote(r.big ? 'Customer requirement (10+ pieces, call them)' : 'Customer requirement', who, `${r.summary}\nFirst message: ${r.meta.first || '(picture or file)'}`),
     });
+  }
+
+  if (pending.kind === 'invoice_ask_number') {
+    state.clearPending(chatId);
+    const n = extractOrderNumber(body);
+    if (!n || ['human', 'opt_out', 'cancel'].includes(intent)) return null;
+    return handleInvoice({ deps, chatId, phone, body, orderNumber: n, now });
   }
 
   if (pending.kind === 'cancel_ask_number') {
@@ -311,6 +321,48 @@ async function handleTracking({ deps, chatId, phone, body, orderNumber, now }) {
   }
   state.bump('tracking_answered', now);
   return reply(deps, chatId, orderStatus(result.order), 'tracking', now);
+}
+
+// Customer wants the bill: fetch the order from Shopify (only if the number is theirs) and send a PDF.
+async function handleInvoice({ deps, chatId, phone, body, orderNumber, now }) {
+  const { config, state, openwa } = deps;
+  const log = deps.log || (() => {});
+  let n = orderNumber;
+  if (!n && config.shopify) {
+    try {
+      const r = await findRecentOrderByPhone({ shopify: config.shopify, senderPhone: phone, fetchImpl: deps.fetchImpl, now: () => now });
+      if (r.found && r.order && /\d+/.test(r.order.name)) n = r.order.name.replace(/\D/g, '');
+    } catch (e) { log('[invoice] recent order lookup failed', e.message); }
+  }
+  if (!n) {
+    state.setPending(chatId, 'invoice_ask_number', 24 * HOUR, now);
+    return reply(deps, chatId, T.askInvoiceOrder(), 'invoice', now);
+  }
+  const handoffFail = (kind) => reply(deps, chatId, T.invoiceFailed(), 'invoice', now, { handoff: { kind, phone, body }, startHandoff: true });
+  if (!config.shopify || !openwa.sendDocument) return handoffFail('Invoice request (lookup off)');
+  let result;
+  try {
+    result = await lookup({ deps, orderNumber: n, phone });
+  } catch (e) {
+    log('[invoice] lookup failed', e.message);
+    return handoffFail('Invoice request (lookup failed)');
+  }
+  if (!result.found) return reply(deps, chatId, T.notFound(n), 'invoice', now);
+  if (!result.verified) {
+    state.bump('tracking_unverified', now);
+    return reply(deps, chatId, T.unverified(), 'invoice', now, { handoff: { kind: `Unverified invoice request for #${n}`, phone, body } });
+  }
+  try {
+    const pdf = await buildInvoicePdf(result.order.invoice, config.seller);
+    const sent = await openwa.sendDocument(chatId, pdf.toString('base64'), T.invoiceSent(n), `Invoice-${n}.pdf`);
+    if (sent && sent.messageId) state.rememberBotMessage(sent.messageId);
+    state.rememberBotText(chatId, T.invoiceSent(n), now);
+  } catch (e) {
+    log('[invoice] send failed', e.message);
+    return handoffFail(`Invoice request for #${n} (send failed)`);
+  }
+  state.bump('invoice_sent', now);
+  return { action: 'replied', intent: 'invoice' };
 }
 
 // "Is my order confirmed?" Answer only when the order is really in Shopify under the sender's own phone.

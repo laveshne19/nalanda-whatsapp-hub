@@ -52,6 +52,23 @@ function createClient({ baseUrl, apiKey, sessionId, fetchImpl = fetch, timeoutMs
     return { messageId: data.messageId || null };
   }
 
+  /** Send a PDF (base64) with an optional caption. */
+  async function sendDocument(chatId, base64, caption, filename = 'invoice.pdf') {
+    const res = await fetchImpl(`${base}/api/sessions/${enc}/messages/send-document`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
+      body: JSON.stringify({ chatId, base64, mimetype: 'application/pdf', filename, caption: caption ? String(caption).slice(0, 1000) : undefined }),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!res.ok) {
+      const err = new Error(`OpenWA document send failed: HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    const data = await res.json().catch(() => ({}));
+    return { messageId: data.messageId || null };
+  }
+
   /** Recent chats with unread counts, newest first (read only). */
   async function listChats(limit = 150) {
     const res = await fetchImpl(`${base}/api/sessions/${enc}/chats?limit=${Number(limit) || 150}`, {
@@ -127,7 +144,7 @@ function createClient({ baseUrl, apiKey, sessionId, fetchImpl = fetch, timeoutMs
     return { created: true };
   }
 
-  return { sendText, sendImage, listChats, history, media, ensureWebhook };
+  return { sendText, sendDocument, sendImage, listChats, history, media, ensureWebhook };
 }
 
 module.exports = { verifySignature, createClient };

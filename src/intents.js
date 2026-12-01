@@ -26,11 +26,13 @@ const RE = {
   optOut: /^\s*(stop|unsubscribe|opt[\s-]?out|band\s+karo)\s*[.!]?\s*$/i,
   optIn: /^\s*(start|subscribe)\s*[.!]?\s*$/i,
   human: /\b(human|agent|representative|executive|real person|call me|speak to|talk to|complaint|refund|baat\s+karni)\b/i,
+  invoice: /\b(invoice|bill|gst\s*bill|tax\s*invoice|receipt|pakka\s*bill)\b/i,
+  billingOnly: /\b(billing|bill\s*(of\s*)?(lading|payment))\b/i,
   cancel: /\bcancel(l?ation|led)?\b|\bcancel\s+(kar|karo|karna)\b/i,
   trackingStrong:
     /\b(track(ing)?|where\s+is\s+my|order\s+status|status\s+of\s+(my\s+)?order|awb|docket|kab\s+(tak\s+)?(aayega|ayega|milega|pahunchega)|kahan\s+hai)\b/i,
   trackingWeak: /\b(dispatch(ed)?|shipped|shipment|delivery|delivered|courier|parcel)\b/i,
-  bulk: /\b(bulk|wholesale|corporate|gifting|gifts?|dealer(ship)?|distributor|distribution|reseller|quantity|qty|quotation|quote|gst\s+invoice|thok|\d+\s*(pcs|pieces|units|nos))\b/i,
+  bulk: /\b(bulk|wholesale|corporate|gifting|gifts?|dealer(ship)?|distributor|distribution|reseller|quantity|qty|quotation|quote|thok|\d+\s*(pcs|pieces|units|nos))\b/i,
   order: /\b(order|buy|purchase|price|rate|catalogue|catalog|available|availability|stock|kharidna|chahiye)\b/i,
   // Only a message that is nothing but a greeting. "Good evening Sir, any requirement of ..." is not one.
   greeting: /^\s*(hi+|hello+|hey+|hlo+|namaste|namaskar|good\s+(morning|afternoon|evening)|menu|help)(\s+(sir|mam|madam|ji|team))?\s*[.!?]*\s*$/i,
@@ -54,6 +56,7 @@ function classify(text) {
   if (/^\s*[1-4]\s*$/.test(t)) return { intent: MENU_DIGIT[t.trim()], orderNumber: null };
   if (RE.human.test(t)) return { intent: 'human', orderNumber };
   if (RE.cancel.test(t)) return { intent: 'cancel', orderNumber };
+  if (RE.invoice.test(t) && !RE.billingOnly.test(t) && !/\b(bulk|wholesale|quotation|quote|dealer|distributor|\d+\s*(pcs|pieces|units|nos))\b/i.test(t)) return { intent: 'invoice', orderNumber };
   if (RE.trackingStrong.test(t)) return { intent: 'tracking', orderNumber };
   if (RE.support.test(t)) return { intent: 'support', orderNumber };
   if (RE.orderStatus.test(t)) return { intent: 'order_status', orderNumber };

@@ -5,11 +5,17 @@
 const ORDER_QUERY = `query LookupOrder($q: String!) {
   orders(first: 1, query: $q) {
     edges { node {
-      name createdAt cancelledAt displayFulfillmentStatus displayFinancialStatus phone
+      name createdAt cancelledAt displayFulfillmentStatus displayFinancialStatus phone taxesIncluded
       customer { defaultPhoneNumber { phoneNumber } }
-      shippingAddress { phone }
-      billingAddress { phone }
+      shippingAddress { name address1 address2 city province zip phone }
+      billingAddress { name address1 address2 city province zip phone }
       fulfillments(first: 5) { status deliveredAt trackingInfo { company number url } }
+      lineItems(first: 60) { edges { node { name quantity originalUnitPriceSet { shopMoney { amount } } discountedTotalSet { shopMoney { amount } } } } }
+      taxLines { title rate priceSet { shopMoney { amount } } }
+      subtotalPriceSet { shopMoney { amount } }
+      totalShippingPriceSet { shopMoney { amount } }
+      totalTaxSet { shopMoney { amount } }
+      totalPriceSet { shopMoney { amount } }
     } }
   }
 }`;
@@ -140,7 +146,35 @@ async function lookupOrder({ shopify, orderNumber, senderPhone, fetchImpl = fetc
       fulfillmentStatus: node.displayFulfillmentStatus,
       financialStatus: node.displayFinancialStatus,
       fulfillments: node.fulfillments || [],
+      invoice: invoiceData(node),
     },
+  };
+}
+
+const money = (x) => Number((x && x.shopMoney && x.shopMoney.amount) || 0);
+function addr(a) {
+  if (!a) return null;
+  return { name: a.name || '', lines: [a.address1, a.address2, [a.city, a.province, a.zip].filter(Boolean).join(', ')].filter(Boolean) };
+}
+/** What a copy of the invoice needs, read from the order (read only). */
+function invoiceData(node) {
+  return {
+    name: node.name,
+    date: node.createdAt,
+    taxesIncluded: Boolean(node.taxesIncluded),
+    billTo: addr(node.billingAddress) || addr(node.shippingAddress),
+    shipTo: addr(node.shippingAddress),
+    items: ((node.lineItems && node.lineItems.edges) || []).map((e) => ({
+      name: e.node.name,
+      qty: e.node.quantity,
+      unit: money(e.node.originalUnitPriceSet),
+      total: money(e.node.discountedTotalSet),
+    })),
+    subtotal: money(node.subtotalPriceSet),
+    shipping: money(node.totalShippingPriceSet),
+    tax: money(node.totalTaxSet),
+    taxLines: (node.taxLines || []).map((t) => ({ title: t.title, rate: t.rate, amount: money(t.priceSet) })),
+    total: money(node.totalPriceSet),
   };
 }
 
