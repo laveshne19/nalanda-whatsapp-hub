@@ -11,6 +11,7 @@ const { maybeSendStaffReports } = require('./staffreports');
 const { maybeSendStaffUpdates } = require('./staffupdates');
 const { scanPayments, maybeSendPaymentSummary } = require('./paymentlog');
 const { retry } = require('./util');
+const cloudCh = require('./cloud');
 
 const MAX_BODY = 256 * 1024;
 const MAX_LEAD_BODY = 32 * 1024;
@@ -34,8 +35,8 @@ function readBody(req, limit) {
 }
 
 /** Build the request handler. Exported so tests can run it on a throwaway port. */
-function createServer({ config, state, openwa, fetchImpl, log = console.log }) {
-  const deps = { config, state, openwa, fetchImpl, log };
+function createServer({ config, state, openwa, fetchImpl, log = console.log, cloud }) {
+  const deps = { config, state, openwa, fetchImpl, log, cloud };
 
   return http.createServer(async (req, res) => {
     const send = (code, text) => {
@@ -94,6 +95,37 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log }) {
       su.pending = { asOf: j.asOf, messages: j.messages.map((m) => ({ key: String(m.key || '').slice(0, 40), chat: m.chat, session: m.session === 'pay' ? 'pay' : 'hub', text: m.text })) };
       state._save();
       return send(200, 'ok');
+    }
+
+    // WhatsApp Cloud API (second number). Meta checks the address once with a GET, then POSTs signed events.
+    if (config.cloud && req.url.split('?')[0] === '/webhook/whatsapp-cloud') {
+      if (req.method === 'GET') {
+        const q = new URL(req.url, 'http://x').searchParams;
+        if (q.get('hub.mode') === 'subscribe' && q.get('hub.verify_token') === config.cloud.verifyToken) return send(200, q.get('hub.challenge') || '');
+        return send(403, 'forbidden');
+      }
+      if (req.method !== 'POST') return send(404, 'not found');
+      let rawC;
+      try {
+        rawC = await readBody(req, MAX_BODY);
+      } catch (e) {
+        return send(e.status || 400, 'bad request');
+      }
+      if (!cloudCh.verifyMetaSignature(rawC, req.headers['x-hub-signature-256'], config.cloud.appSecret)) return send(401, 'unauthorized');
+      let bodyC;
+      try {
+        bodyC = JSON.parse(rawC.toString('utf8'));
+      } catch {
+        return send(400, 'bad json');
+      }
+      send(200, 'ok');
+      const cloud = deps.cloud || cloudCh.createCloudClient({ ...config.cloud, fetchImpl });
+      const cdeps = { ...deps, openwa: cloudCh.facade({ cloud, openwa, config }) };
+      for (const ev of cloudCh.toEvents(bodyC)) {
+        if (ev.cloudMessageId) cloud.markRead(ev.cloudMessageId);
+        handleEvent(ev, cdeps).catch((e) => log(`[cloud] handler error: ${e.message}`));
+      }
+      return;
     }
 
     if (req.method !== 'POST' || req.url !== '/webhook/openwa') return send(404, 'not found');

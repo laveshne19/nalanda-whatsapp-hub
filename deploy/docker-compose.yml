@@ -99,6 +99,10 @@ services:
       - STAFF_UPDATE_URL=${STAFF_UPDATE_URL:-}
       - STAFF_UPDATE_SECRET=${STAFF_UPDATE_SECRET:-}
       - STAFF_UPDATE_ALLOW=${STAFF_UPDATE_ALLOW:-}
+      - CLOUD_TOKEN=${CLOUD_TOKEN:-}
+      - CLOUD_PHONE_NUMBER_ID=${CLOUD_PHONE_NUMBER_ID:-}
+      - CLOUD_APP_SECRET=${CLOUD_APP_SECRET:-}
+      - CLOUD_VERIFY_TOKEN=${CLOUD_VERIFY_TOKEN:-}
       - PAYMENTS_OPENWA_KEY=${PAYMENTS_OPENWA_KEY:-}
       - PAYMENTS_SESSION_ID=${PAYMENTS_SESSION_ID:-}
       - PAYMENTS_GROUP_ID=${PAYMENTS_GROUP_ID:-}
@@ -126,7 +130,7 @@ services:
       - sh
       - -c
       - |
-        printf '%s\n' 'srv1693296.hstgr.cloud, 147-93-96-18.sslip.io {' '  handle /lead/website {' '    reverse_proxy nalanda-hub:8080' '  }' '  handle /report/staff-updates {' '    reverse_proxy nalanda-hub:8080' '  }' '  handle {' '    reverse_proxy openwa-api:2785' '  }' '}' > /etc/caddy/Caddyfile
+        printf '%s\n' 'srv1693296.hstgr.cloud, 147-93-96-18.sslip.io {' '  handle /lead/website {' '    reverse_proxy nalanda-hub:8080' '  }' '  handle /report/staff-updates {' '    reverse_proxy nalanda-hub:8080' '  }' '  handle /webhook/whatsapp-cloud {' '    reverse_proxy nalanda-hub:8080' '  }' '  handle {' '    reverse_proxy openwa-api:2785' '  }' '}' > /etc/caddy/Caddyfile
         exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     volumes:
       - caddy-data:/data

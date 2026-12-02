@@ -42,6 +42,11 @@ function fromEnv(env = process.env) {
     // ask the bot for the report ("report", "leads", "done REF").
     staffChat: (env.STAFF_CHAT_ID || '').trim() || null,
     seller: { name: (env.SELLER_NAME || 'Nalanda Enterprises').trim(), gstin: (env.SELLER_GSTIN || '').trim(), address: (env.SELLER_ADDRESS || '').trim() },
+    // Second business number on the WhatsApp Cloud API (Meta). Off unless all four values are set.
+    cloud: (() => {
+      const c = { token: (env.CLOUD_TOKEN || '').trim(), phoneNumberId: (env.CLOUD_PHONE_NUMBER_ID || '').trim(), appSecret: (env.CLOUD_APP_SECRET || '').trim(), verifyToken: (env.CLOUD_VERIFY_TOKEN || '').trim(), apiVersion: (env.CLOUD_API_VERSION || 'v21.0').trim() };
+      return c.token && c.phoneNumberId && c.appSecret && c.verifyToken ? c : null;
+    })(),
     wholesaleContact: (env.WHOLESALE_CONTACT || '').trim() || null,
     reportHourIst: Number(env.REPORT_HOUR_IST || 20),
     backlog: {
