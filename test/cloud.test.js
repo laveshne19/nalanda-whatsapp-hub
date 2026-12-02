@@ -56,6 +56,6 @@ test('server: verification handshake, bad signature, and a customer message answ
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, '919876543210@c.us');
-    assert.match(sent[0].text, /Track my order/);
+    assert.match(sent[0].text, /Nalanda Enterprises/);
   } finally { srv.close(); }
 });

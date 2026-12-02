@@ -12,6 +12,7 @@ const { maybeSendStaffUpdates } = require('./staffupdates');
 const { scanPayments, maybeSendPaymentSummary } = require('./paymentlog');
 const { retry } = require('./util');
 const cloudCh = require('./cloud');
+const { createHumanizer } = require('./humanize');
 
 const MAX_BODY = 256 * 1024;
 const MAX_LEAD_BODY = 32 * 1024;
@@ -36,7 +37,7 @@ function readBody(req, limit) {
 
 /** Build the request handler. Exported so tests can run it on a throwaway port. */
 function createServer({ config, state, openwa, fetchImpl, log = console.log, cloud }) {
-  const deps = { config, state, openwa, fetchImpl, log, cloud };
+  const deps = { config, state, openwa, fetchImpl, log, cloud, humanize: config.humanDelay ? createHumanizer() : null };
 
   return http.createServer(async (req, res) => {
     const send = (code, text) => {

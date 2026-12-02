@@ -13,12 +13,7 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Customer says hi or hello**
 
-> Hi, thanks for messaging Nalanda Enterprises. How can we help?
-> Reply with a number:
-> 1  Track my order
-> 2  Place an order or ask about a product
-> 3  Bulk or corporate enquiry
-> 4  Talk to our team
+> Hi, thanks for messaging Nalanda Enterprises. How can I help you today? Tell me if it is an order update, your bill, a product you are looking for, or a bulk requirement.
 
 ## Order tracking
 
@@ -43,11 +38,11 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Order number not found**
 
-> I could not find order #1234. Please check the number and send it again, or reply 4 to talk to our team.
+> I am not able to see an order #1234. Could you check the number once more? If it is right, tell me and our team will help.
 
 **Message is from a different phone than the order (privacy)**
 
-> For your privacy I can only share order details when you message from the phone number used on the order. Reply 4 and our team will help you.
+> For your privacy I can only share order details when you message from the phone number used on the order. Tell me and our team will help you.
 
 **Shopify could not be checked just now**
 
@@ -91,7 +86,7 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Customer asks for a person, or complaint or refund**
 
-> Okay, I have passed this to our team and they will reply here soon. Our hours: 10am to 7pm, Monday to Saturday.
+> Sure, I have let our team know and they will get back to you here soon. Our hours: 10am to 7pm, Monday to Saturday.
 
 ## Bulk, wholesale and corporate gifting
 
@@ -106,7 +101,7 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **After the customer sends the details**
 
-> Thank you, we have noted this. Our team will get back to you here shortly.
+> Thanks for the details, noted. Someone from our team will reply here shortly.
 
 ## Website enquiries (Get quote form)
 

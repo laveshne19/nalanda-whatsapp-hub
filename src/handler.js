@@ -137,7 +137,7 @@ async function handleEvent(payload, deps) {
 
   switch (intent) {
     case 'menu':
-      return reply(deps, chatId, T.menu(), intent, now);
+      return reply(deps, chatId, T.menu(chatId), intent, now);
     case 'order':
     case 'need':
       return startQualify({ deps, chatId, phone, body, source: 'text', now });
@@ -148,7 +148,7 @@ async function handleEvent(payload, deps) {
         handoff: { kind: 'Bulk or wholesale enquiry', phone, body },
       });
     case 'human':
-      return reply(deps, chatId, T.human(config.businessHours), intent, now, {
+      return reply(deps, chatId, T.human(config.businessHours, chatId), intent, now, {
         handoff: { kind: 'Needs a person', phone, body },
         startHandoff: true,
       });
@@ -208,7 +208,7 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
   if (pending.kind === 'bulk_details') {
     if (intent === 'human') return null;
     state.clearPending(chatId);
-    return reply(deps, chatId, T.bulkThanks(), 'bulk_details', now, {
+    return reply(deps, chatId, T.bulkThanks(chatId), 'bulk_details', now, {
       handoff: { kind: 'Bulk enquiry details', phone, body },
       startHandoff: true,
     });
@@ -294,7 +294,7 @@ async function lookup({ deps, orderNumber, phone }) {
 
 async function handleTracking({ deps, chatId, phone, body, orderNumber, now }) {
   const { config, state } = deps;
-  if (!orderNumber) return reply(deps, chatId, T.askOrderNumber(), 'tracking', now);
+  if (!orderNumber) return reply(deps, chatId, T.askOrderNumber(chatId), 'tracking', now);
 
   if (!config.shopify) {
     return reply(deps, chatId, T.lookupFailed(), 'tracking', now, {
@@ -312,7 +312,7 @@ async function handleTracking({ deps, chatId, phone, body, orderNumber, now }) {
       startHandoff: true,
     });
   }
-  if (!result.found) return reply(deps, chatId, T.notFound(orderNumber), 'tracking', now);
+  if (!result.found) return reply(deps, chatId, T.notFound(orderNumber, chatId), 'tracking', now);
   if (!result.verified) {
     // Status only (no personal details). Staff are told, with the payment status, so odd cases get a look.
     state.bump('tracking_unverified', now);
@@ -337,7 +337,7 @@ async function handleInvoice({ deps, chatId, phone, body, orderNumber, now }) {
   }
   if (!n) {
     state.setPending(chatId, 'invoice_ask_number', 24 * HOUR, now);
-    return reply(deps, chatId, T.askInvoiceOrder(), 'invoice', now);
+    return reply(deps, chatId, T.askInvoiceOrder(chatId), 'invoice', now);
   }
   const handoffFail = (kind) => reply(deps, chatId, T.invoiceFailed(), 'invoice', now, { handoff: { kind, phone, body }, startHandoff: true });
   if (!config.shopify || !openwa.sendDocument) return handoffFail('Invoice request (lookup off)');
@@ -348,16 +348,17 @@ async function handleInvoice({ deps, chatId, phone, body, orderNumber, now }) {
     log('[invoice] lookup failed', e.message);
     return handoffFail('Invoice request (lookup failed)');
   }
-  if (!result.found) return reply(deps, chatId, T.notFound(n), 'invoice', now);
+  if (!result.found) return reply(deps, chatId, T.notFound(n, chatId), 'invoice', now);
   if (!result.verified) {
     state.bump('tracking_unverified', now);
     return reply(deps, chatId, T.unverified(), 'invoice', now, { handoff: { kind: `Unverified invoice request for #${n}`, phone, body } });
   }
   try {
+    if (deps.humanize) await deps.humanize.beforeSend('x'.repeat(120));
     const pdf = await buildInvoicePdf(result.order.invoice, config.seller);
-    const sent = await openwa.sendDocument(chatId, pdf.toString('base64'), T.invoiceSent(n), `Invoice-${n}.pdf`);
+    const sent = await openwa.sendDocument(chatId, pdf.toString('base64'), T.invoiceSent(n, chatId), `Invoice-${n}.pdf`);
     if (sent && sent.messageId) state.rememberBotMessage(sent.messageId);
-    state.rememberBotText(chatId, T.invoiceSent(n), now);
+    state.rememberBotText(chatId, T.invoiceSent(n, chatId), now);
   } catch (e) {
     log('[invoice] send failed', e.message);
     return handoffFail(`Invoice request for #${n} (send failed)`);
@@ -380,7 +381,7 @@ async function handleOrderStatus({ deps, chatId, phone, body, orderNumber, now }
     (deps.log || console.error)('[order_status] lookup failed', e.message);
     return handOff('Order confirmation question (lookup failed)');
   }
-  if (!result.found) return reply(deps, chatId, T.askOrderNumber(), 'order_status', now);
+  if (!result.found) return reply(deps, chatId, T.askOrderNumber(chatId), 'order_status', now);
   const o = result.order;
   state.bump('tracking_answered', now);
   if (o.cancelledAt || SHIPPED.has(o.fulfillmentStatus)) return reply(deps, chatId, orderStatus(o), 'order_status', now);
@@ -409,7 +410,7 @@ async function handleCancel({ deps, chatId, phone, body, orderNumber, now }) {
       startHandoff: true,
     });
   }
-  if (!result.found) return reply(deps, chatId, T.notFound(orderNumber), 'cancel', now);
+  if (!result.found) return reply(deps, chatId, T.notFound(orderNumber, chatId), 'cancel', now);
   if (!result.verified) {
     state.bump('tracking_unverified', now);
     return reply(deps, chatId, T.unverified(), 'cancel', now, {
@@ -532,6 +533,10 @@ async function reply(deps, chatId, text, intent, now, opts = {}) {
     return { action: 'rate_limited', intent };
   }
   try {
+    if (deps.humanize) {
+      await deps.humanize.beforeSend(text); // a short typing pause, like a person
+      if (state.handoffActive(chatId, Date.now())) return { action: 'human_handling', intent }; // someone started chatting meanwhile
+    }
     state.rememberBotText(chatId, text, now);
     const sent = await openwa.sendText(chatId, text);
     if (sent && sent.messageId) state.rememberBotMessage(sent.messageId);

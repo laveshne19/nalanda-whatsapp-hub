@@ -56,3 +56,6 @@ Broadcast messages to a list of numbers (for example 100 a day) will be a separa
 ## Order status for a different phone (changed 2 Dec 2026)
 - A customer who sends an order number from a phone that is not on the order now gets the plain status (processing, shipped with courier and tracking link, delivered, cancelled). No name, address, items or phone are shown. The staff chat is told each time, with the payment status.
 - Bills (PDF) and cancellations still need the sender's phone to match the order.
+
+## Human replies (2 Dec 2026)
+All customer replies follow docs/HUMAN_REPLY_RULES.md: typing pause, spacing between sends, varied wording, no menu style text.

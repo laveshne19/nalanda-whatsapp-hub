@@ -4,32 +4,50 @@
 // Rule for every string here: no em dashes, no robotic filler.
 
 const { summary } = require('./leads');
+const { pickVariant: v } = require('./humanize');
 
 const SITE = 'https://www.nalandaenterprises.com';
 const firstName = (lead) => (lead.name || '').split(' ')[0] || 'there';
 const summaryLine = summary;
 
 const T = {
-  menu: () =>
-    'Hi, thanks for messaging Nalanda Enterprises. How can we help?\n' +
-    'Reply with a number:\n' +
-    '1  Track my order\n' +
-    '2  Place an order or ask about a product\n' +
-    '3  Bulk or corporate enquiry\n' +
-    '4  Talk to our team',
+  // Greeting and common questions have a few wordings so two customers never get the identical text.
+  // The numbers 1 to 4 still work if a customer sends one, but they are not advertised any more.
+  menu: (seed) =>
+    v(seed, [
+      'Hi, thanks for messaging Nalanda Enterprises. How can I help you today? Tell me if it is an order update, your bill, a product you are looking for, or a bulk requirement.',
+      'Hello, welcome to Nalanda Enterprises. What can I help you with? You can ask about an order, a bill, a product, or a bigger quantity for gifting or your shop.',
+      'Hi, this is Nalanda Enterprises. How can I help you? If you are checking an order just send the order number, otherwise tell me what you are looking for.',
+    ]),
 
-  askOrderNumber: () => 'Sure, I can check that. Please send your order number, for example #1234.',
+  askOrderNumber: (seed) =>
+    v(seed, [
+      'Sure, I can check that. Please send your order number, for example #1234.',
+      'Of course. Could you share the order number? It looks like #1234.',
+      'Happy to check. What is the order number, something like #1234?',
+    ]),
 
-  askInvoiceOrder: () => 'Sure, I will send your bill. Please share your order number, for example #1234.',
-  invoiceSent: (n) => `Here is the bill for order #${n}. Let me know if anything in it needs correcting.`,
+  askInvoiceOrder: (seed) =>
+    v(seed, [
+      'Sure, I will send your bill. Please share your order number, for example #1234.',
+      'Of course, I will get your bill. Which order is it, could you send the number like #1234?',
+    ]),
+  invoiceSent: (n, seed) =>
+    v(seed, [
+      `Here is the bill for order #${n}. Let me know if anything in it needs correcting.`,
+      `Sending you the bill for order #${n}. If something looks wrong in it, tell me and I will have it fixed.`,
+    ]),
   invoiceFailed: () => 'I could not prepare the bill just now. I have asked our team to send it to you shortly.',
 
-  notFound: (n) =>
-    `I could not find order #${n}. Please check the number and send it again, or reply 4 to talk to our team.`,
+  notFound: (n, seed) =>
+    v(seed, [
+      `I could not find order #${n}. Please check the number and send it again, or tell me and our team will look into it.`,
+      `I am not able to see an order #${n}. Could you check the number once more? If it is right, tell me and our team will help.`,
+    ]),
 
   unverified: () =>
     'For your privacy I can only share order details when you message from the phone number used on the order. ' +
-    'Reply 4 and our team will help you.',
+    'Tell me and our team will help you.',
 
   lookupFailed: () =>
     'I could not check that just now. I have passed it to our team and they will reply here soon.',
@@ -112,11 +130,17 @@ const T = {
     return `Thank you ${first}, we have your enquiry: ${summaryLine(lead)}. Our team will call you ${kind === 'hot' ? 'shortly' : 'within one working day'}.`;
   },
 
-  bulkThanks: () =>
-    'Thank you, we have noted this. Our team will get back to you here shortly.',
+  bulkThanks: (seed) =>
+    v(seed, [
+      'Thank you, we have noted this. Our team will get back to you here shortly.',
+      'Thanks for the details, noted. Someone from our team will reply here shortly.',
+    ]),
 
-  human: (hours) =>
-    'Okay, I have passed this to our team and they will reply here soon.' + (hours ? ` Our hours: ${hours}.` : ''),
+  human: (hours, seed) =>
+    v(seed, [
+      'Okay, I have passed this to our team and they will reply here soon.',
+      'Sure, I have let our team know and they will get back to you here soon.',
+    ]) + (hours ? ` Our hours: ${hours}.` : ''),
 
   support: () =>
     'Sorry about that, and thank you for telling us. I have passed this to our support team with your message, ' +

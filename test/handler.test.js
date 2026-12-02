@@ -38,7 +38,7 @@ test('greeting gets the menu', async () => {
   const { deps, sent } = setup();
   const r = await handleEvent(msg('hi'), deps);
   assert.equal(r.action, 'replied');
-  assert.match(sent[0].text, /Track my order/);
+  assert.match(sent[0].text, /Nalanda Enterprises/);
   assert.equal(sent[0].chatId, CUSTOMER);
 });
 
@@ -61,13 +61,13 @@ test('tracking from a different phone gets the plain status only, and staff are 
 test('tracking without an order number asks for it', async () => {
   const { deps, sent } = setup();
   await handleEvent(msg('track my order'), deps);
-  assert.match(sent[0].text, /send your order number/);
+  assert.match(sent[0].text, /order number/);
 });
 
 test('unknown order number says so', async () => {
   const { deps, sent } = setup({ fetchImpl: async () => ({ ok: true, json: async () => ({ data: { orders: { edges: [] } } }) }) });
   await handleEvent(msg('track #7777'), deps);
-  assert.match(sent[0].text, /could not find order #7777/);
+  assert.match(sent[0].text, /order #7777/);
 });
 
 test('Shopify failure hands over to a person and pauses the bot', async () => {
@@ -85,7 +85,7 @@ test('bulk enquiry asks for details, then the next message goes to staff', async
   assert.match(sent[0].text, /bulk or wholesale enquiry/);
   assert.match(sent[1].text, /^\[Bulk or wholesale enquiry\]/);
   await handleEvent(msg('500 pcs, ABC Traders Ludhiana, by 5 Dec'), deps);
-  assert.match(sent[2].text, /we have noted this/);
+  assert.match(sent[2].text, /noted/);
   assert.match(sent[3].text, /Bulk enquiry details.*500 pcs/);
   assert.equal(state.handoffActive(CUSTOMER), true);
 });
@@ -93,7 +93,7 @@ test('bulk enquiry asks for details, then the next message goes to staff', async
 test('human request pauses the bot for the handoff window', async () => {
   const { deps, sent } = setup();
   await handleEvent(msg('I want a refund'), deps);
-  assert.match(sent[0].text, /passed this to our team/);
+  assert.match(sent[0].text, /(passed this|let our team know)/);
   assert.match(sent[0].text, /10am to 7pm/);
   const r = await handleEvent(msg('anyone there'), deps);
   assert.equal(r.action, 'human_handling');
@@ -149,7 +149,7 @@ test('a picture gets a human question about what they need, and staff hear about
   assert.match(sent[0].text, /Thanks for sharing the product picture/);
   assert.match(sent[0].text, /how many pieces/i);
   assert.match(sent[0].text, /budget/i);
-  assert.doesNotMatch(sent[0].text, /passed this to our team/);
+  assert.doesNotMatch(sent[0].text, /(passed this|let our team know)/);
   assert.match(sent[1].text, /^\[Customer sent a picture, asked what they need\]/);
 });
 
