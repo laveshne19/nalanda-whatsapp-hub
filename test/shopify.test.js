@@ -29,9 +29,11 @@ test('matching phone returns order details', async () => {
   assert.equal(r.order.fulfillmentStatus, 'FULFILLED');
 });
 
-test('different phone gets NO details, only "found but unverified"', async () => {
+test('different phone gets the plain status only, no personal details', async () => {
   const r = await lookupOrder({ shopify, orderNumber: '1234', senderPhone: '919000000000', fetchImpl: respond([{ node: node() }]) });
-  assert.deepEqual(r, { found: true, verified: false });
+  assert.equal(r.found, true);
+  assert.equal(r.verified, false);
+  assert.deepEqual(Object.keys(r.order).sort(), ['cancelledAt', 'financialStatus', 'fulfillmentStatus', 'fulfillments', 'name']);
 });
 
 test('no sender phone known means unverified', async () => {

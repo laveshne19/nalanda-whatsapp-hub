@@ -49,12 +49,12 @@ test('tracking with matching phone returns courier details', async () => {
   assert.match(sent[0].text, /Delhivery/);
 });
 
-test('tracking from a different phone reveals nothing and flags staff', async () => {
+test('tracking from a different phone gets the plain status only, and staff are told', async () => {
   const { deps, sent } = setup();
   await handleEvent(msg('track #1234', { from: '918000000000@c.us' }), deps);
-  assert.match(sent[0].text, /privacy/);
-  assert.ok(!/Delhivery|DL1/.test(sent[0].text));
-  assert.match(sent[1].text, /Unverified tracking request for #1234/);
+  assert.match(sent[0].text, /Order #1234 has been shipped/);
+  assert.ok(!/privacy/.test(sent[0].text));
+  assert.match(sent[1].text, /status sent to a different phone/);
   assert.equal(sent[1].chatId, '919999900000@c.us');
 });
 

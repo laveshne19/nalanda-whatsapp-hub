@@ -52,3 +52,7 @@ Broadcast messages to a list of numbers (for example 100 a day) will be a separa
 - Settings (hub env): CLOUD_TOKEN, CLOUD_PHONE_NUMBER_ID, CLOUD_APP_SECRET, CLOUD_VERIFY_TOKEN. The channel is off until all four are set.
 - WhatsApp allows free replies only within 24 hours of the customer's last message. Anything later needs an approved template.
 - Cloud API does not report messages typed by staff elsewhere, so the bot cannot pause itself when a person is chatting. A person taking over should say so in the staff chat so the bot can be paused for that customer.
+
+## Order status for a different phone (changed 2 Dec 2026)
+- A customer who sends an order number from a phone that is not on the order now gets the plain status (processing, shipped with courier and tracking link, delivered, cancelled). No name, address, items or phone are shown. The staff chat is told each time, with the payment status.
+- Bills (PDF) and cancellations still need the sender's phone to match the order.

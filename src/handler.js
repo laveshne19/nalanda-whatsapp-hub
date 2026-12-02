@@ -314,9 +314,10 @@ async function handleTracking({ deps, chatId, phone, body, orderNumber, now }) {
   }
   if (!result.found) return reply(deps, chatId, T.notFound(orderNumber), 'tracking', now);
   if (!result.verified) {
+    // Status only (no personal details). Staff are told, with the payment status, so odd cases get a look.
     state.bump('tracking_unverified', now);
-    return reply(deps, chatId, T.unverified(), 'tracking', now, {
-      handoff: { kind: `Unverified tracking request for #${orderNumber}`, phone, body },
+    return reply(deps, chatId, orderStatus(result.order), 'tracking', now, {
+      staffText: staffNote(`Order #${orderNumber} status sent to a different phone (payment: ${result.order.financialStatus || 'unknown'}, ${result.order.fulfillmentStatus || 'unknown'})`, `+${phone || 'unknown'}`, body),
     });
   }
   state.bump('tracking_answered', now);

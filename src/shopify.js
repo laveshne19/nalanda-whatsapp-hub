@@ -135,7 +135,14 @@ async function lookupOrder({ shopify, orderNumber, senderPhone, fetchImpl = fetc
 
   const sender = phoneKey(senderPhone);
   const verified = Boolean(sender) && orderPhones(node).includes(sender);
-  if (!verified) return { found: true, verified: false };
+  // A different phone still gets the plain status (no name, address, items or phone), the same as the courier site would show.
+  if (!verified) {
+    return {
+      found: true,
+      verified: false,
+      order: { name: node.name, cancelledAt: node.cancelledAt, fulfillmentStatus: node.displayFulfillmentStatus, financialStatus: node.displayFinancialStatus, fulfillments: node.fulfillments || [] },
+    };
+  }
 
   return {
     found: true,
