@@ -36,8 +36,8 @@ function readBody(req, limit) {
 }
 
 /** Build the request handler. Exported so tests can run it on a throwaway port. */
-function createServer({ config, state, openwa, fetchImpl, log = console.log, cloud }) {
-  const deps = { config, state, openwa, fetchImpl, log, cloud, humanize: config.humanDelay ? createHumanizer() : null };
+function createServer({ config, state, openwa, fetchImpl, log = console.log, cloud, giftingClient, humanize }) {
+  const deps = { config, state, openwa, fetchImpl, log, cloud, humanize: humanize !== undefined ? humanize : config.humanDelay ? createHumanizer() : null };
 
   return http.createServer(async (req, res) => {
     const send = (code, text) => {
@@ -129,7 +129,8 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
       return;
     }
 
-    if (req.method !== 'POST' || req.url !== '/webhook/openwa') return send(404, 'not found');
+    const isGifting = req.url === '/webhook/openwa-gifting' && config.gifting;
+    if (req.method !== 'POST' || (req.url !== '/webhook/openwa' && !isGifting)) return send(404, 'not found');
 
     let raw;
     try {
@@ -152,6 +153,13 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
 
     // Answer OpenWA straight away (it retries on slow replies); work continues in the background.
     send(200, 'ok');
+    if (isGifting) {
+      // Customers are answered from the gifting number, alerts to our own staff keep coming from the main number.
+      const gClient = giftingClient || createClient(config.gifting);
+      const gdeps = { ...deps, channel: 'gifting', openwa: cloudCh.facade({ cloud: gClient, openwa, config }) };
+      handleEvent(payload, gdeps).catch((e) => log(`[gifting] handler error: ${e.message}`));
+      return;
+    }
     handleEvent(payload, deps).catch((e) => log(`[handler] error: ${e.message}`));
   });
 }
@@ -161,7 +169,9 @@ if (require.main === module) {
   const state = new State(config.statePath);
   const openwa = createClient(config.openwa);
   const log = console.log;
-  const server = createServer({ config, state, openwa });
+  const giftingForServer = config.gifting ? createClient(config.gifting) : null;
+  const humanize = config.humanDelay ? createHumanizer() : null; // one shared pacer, so no two chats get a reply in the same second
+  const server = createServer({ config, state, openwa, giftingClient: giftingForServer, humanize });
   server.listen(config.port, '0.0.0.0', () => log(`[hub] listening on ${config.port}`));
 
   // Check the Shopify credentials now, so a typo shows up in the logs at start, not on a customer's order.
@@ -188,13 +198,28 @@ if (require.main === module) {
       .catch((e) => log(`[hub] could not register webhook automatically: ${e.message}`));
   }
 
+  // The gifting number needs its own webhook, pointing at its own address so the hub knows which number a message came to.
+  const giftingClient = giftingForServer;
+  if (giftingClient && config.hubWebhookUrl) {
+    const events = config.staffReplyPauses ? ['message.received', 'message.sent'] : ['message.received'];
+    retry(() => giftingClient.ensureWebhook({ url: config.hubWebhookUrl.replace(/\/webhook\/openwa$/, '/webhook/openwa-gifting'), secret: config.webhookSecret, events }), {
+      tries: 20,
+      delayMs: 15000,
+      onRetry: (n, e) => log(`[gifting] OpenWA not ready yet (${e.message}), trying again (${n}/19)`),
+    })
+      .then((r) => log(`[gifting] webhook ${r.created ? 'registered' : 'already present'} in OpenWA`))
+      .catch((e) => log(`[gifting] could not register webhook automatically: ${e.message}`));
+  }
+
   // Once a minute: send the daily report when due, and make sure unanswered leads reach a person.
   const payClient = config.payOpenwa ? createClient(config.payOpenwa) : null;
-  const deps = { config, state, openwa, payClient, log };
+  const deps = { config, state, openwa, payClient, log, humanize };
+  const giftingDeps = giftingClient ? { ...deps, channel: 'gifting', openwa: cloudCh.facade({ cloud: giftingClient, openwa, config }) } : null;
   const tick = () => {
     maybeSendDailyReport(deps).catch((e) => log(`[report] ${e.message}`));
     sweepLeads(deps).catch((e) => log(`[sweep] ${e.message}`));
     scanBacklog(deps).catch((e) => log(`[backlog] ${e.message}`));
+    if (giftingDeps) scanBacklog(giftingDeps).catch((e) => log(`[gifting backlog] ${e.message}`));
     followUpLeads(deps).catch((e) => log(`[followup] ${e.message}`));
     maybeSendStaffReports(deps).catch((e) => log(`[staffreports] ${e.message}`));
     maybeSendShipments(deps).catch((e) => log(`[shipments] ${e.message}`));

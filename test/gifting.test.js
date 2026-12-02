@@ -1,0 +1,67 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const g = require('../src/gifting');
+const { handleEvent } = require('../src/handler');
+const { State } = require('../src/state');
+
+test('reads several products with their own quantities, budget, occasion, city and date', () => {
+  const r = g.parse('Need 100 earbuds and 50 water bottles for Diwali, budget 1000 each, delivery Chandigarh by 20 Dec', null);
+  assert.deepEqual(r.items.map((i) => [i.product, i.qty]), [['TWS earbuds', 100], ['water bottle or flask', 50]]);
+  assert.equal(r.budgetMax, 1000);
+  assert.equal(r.occasion, 'Diwali');
+  assert.equal(r.city, 'Chandigarh');
+  assert.equal(r.date, '20 Dec');
+});
+
+test('list style messages and headcounts', () => {
+  const r = g.parse('Smartwatch - 30\nBackpack - 100\nPower bank 150', null);
+  assert.deepEqual(r.items.map((i) => i.qty), [30, 100, 150]);
+  const h = g.parse('gifts for 200 employees, budget 1500 per head', null);
+  assert.equal(h.headcount, 200);
+  assert.equal(h.budgetMax, 1500);
+  assert.equal(h.audience, 'employees');
+});
+
+test('budget ranges and totals', () => {
+  assert.deepEqual(Object.entries(g.parse('budget 800 to 1200 per piece', null)).filter(([k]) => k.startsWith('budget')), [['budgetMin', 800], ['budgetMax', 1200]]);
+  assert.equal(g.parse('total budget 5 lakh', null).budgetTotal, 500000);
+  assert.equal(g.parse('under Rs 2000', null).budgetMax, 2000);
+});
+
+test('a question is answered from the website facts, then the chat goes on', () => {
+  const r = g.start('Do you give GST invoice? we need 500 bluetooth speakers', 'text', 'a');
+  assert.match(r.text, /GST invoice/);
+  assert.match(r.text, /500 Bluetooth speakers/);
+  assert.equal(r.done, false);
+});
+
+test('a complete enquiry is closed in one go and handed over with a summary', () => {
+  const r = g.start('We are Sharma Pharma Pvt Ltd. Need gift hampers for 80 doctors under Rs 2000 with our logo, Ludhiana, before Diwali', 'text', 'a');
+  assert.equal(r.done, true);
+  assert.match(r.summary, /80 hampers/);
+  assert.match(r.summary, /Ludhiana/);
+  assert.match(r.summary, /Sharma Pharma Pvt Ltd/);
+});
+
+test('the chat never loops forever', () => {
+  let r = g.start('hello', 'text', 'x');
+  for (let i = 0; i < 12 && !r.done; i++) r = g.step(r.meta, 'ok');
+  assert.equal(r.done, true);
+});
+
+test('on the gifting number a gift enquiry starts the chat and the team gets a lead note', async () => {
+  const sent = [];
+  const state = new State(null);
+  const deps = {
+    state, channel: 'gifting',
+    openwa: { sendText: async (c, t) => { sent.push({ c, t }); return { messageId: `m${sent.length}` }; } },
+    config: { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 20, handoffHours: 12 }, shopify: null },
+    log: () => {},
+  };
+  const ev = (body, n) => ({ event: 'message.received', idempotencyKey: `g${n}`, data: { id: `m${n}`, from: '919876543210@c.us', body, type: 'chat', isGroup: false } });
+  await handleEvent(ev('Hi, need 200 power banks for employees for Diwali, budget 700, Mohali by 10 Dec, with our logo', 1), deps);
+  assert.match(sent[0].t, /Got it, 200 power banks/);
+  assert.match(sent[1].t, /Corporate gifting lead/);
+  assert.match(sent[1].t, /200 power banks/);
+});

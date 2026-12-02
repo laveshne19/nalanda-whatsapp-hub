@@ -4,6 +4,8 @@ const { T, orderStatus, staffNote, leadNew, leadAlert } = require('./templates')
 const { lookupOrder, findRecentOrderByPhone, phoneKey } = require('./shopify');
 const leads = require('./leads');
 const qualify = require('./qualify');
+const gifting = require('./gifting');
+const chatModule = (deps) => (deps.channel === 'gifting' ? gifting : qualify);
 const { buildInvoicePdf } = require('./invoice');
 const { buildReport, leadsText } = require('./report');
 const { notifyStaff, sendDirect } = require('./notify');
@@ -135,6 +137,15 @@ async function handleEvent(payload, deps) {
     if (lead) return handleLeadReply({ deps, lead, chatId, body, intent, now });
   }
 
+  if (deps.channel === 'gifting') {
+    if (intent === 'menu') return reply(deps, chatId, gifting.greeting(chatId), intent, now);
+    const asksGift =
+      ['order', 'need', 'bulk'].includes(intent) ||
+      (intent === 'invoice' && !orderNumber) ||
+      (intent === 'unknown' && (gifting.PRODUCT_ANY.test(body) || gifting.GIFT_WORDS.test(body) || body.trim().split(/\s+/).length >= 4));
+    if (asksGift) return startQualify({ deps, chatId, phone, body, source: 'text', now });
+  }
+
   switch (intent) {
     case 'menu':
       return reply(deps, chatId, T.menu(chatId), intent, now);
@@ -217,7 +228,7 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
   if (pending.kind === 'qualify') {
     if (['human', 'cancel', 'tracking', 'support', 'bulk'].includes(intent) && intent !== 'bulk') return null;
     const meta = pending.meta || { have: {}, asked: [] };
-    const r = qualify.step(meta, body);
+    const r = chatModule(deps).step(meta, body);
     if (!r.done) {
       state.setPending(chatId, 'qualify', 24 * HOUR, now, r.meta);
       return reply(deps, chatId, r.text, 'qualify', now);
@@ -227,7 +238,7 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
     const who = `+${phone || 'unknown'}`;
     return reply(deps, chatId, r.text, 'qualified', now, {
       startHandoff: true,
-      staffText: staffNote(r.big ? 'Customer requirement (10+ pieces, call them)' : 'Customer requirement', who, `${r.summary}\nFirst message: ${r.meta.first || '(picture or file)'}`),
+      staffText: staffNote(deps.channel === 'gifting' ? (r.big ? 'Corporate gifting lead (25+ pieces, call them)' : 'Corporate gifting lead') : r.big ? 'Customer requirement (10+ pieces, call them)' : 'Customer requirement', who, `${r.summary}\nFirst message: ${r.meta.first || '(picture or file)'}`),
     });
   }
 
@@ -268,12 +279,12 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
 // ---------------------------------------------------------------- finding out what the customer needs
 
 async function startQualify({ deps, chatId, phone, body, source, now, note }) {
-  const r = qualify.start(body, source);
+  const r = chatModule(deps).start(body, source, chatId);
   if (r.done) {
     deps.state.bump('qualified', now);
     return reply(deps, chatId, r.text, 'qualified', now, {
       startHandoff: true,
-      staffText: staffNote('Customer requirement', `+${phone || 'unknown'}`, `${r.summary}\nFirst message: ${body || '(picture or file)'}`),
+      staffText: staffNote(deps.channel === 'gifting' ? (r.big ? 'Corporate gifting lead (25+ pieces, call them)' : 'Corporate gifting lead') : 'Customer requirement', `+${phone || 'unknown'}`, `${r.summary}\nFirst message: ${body || '(picture or file)'}`),
     });
   }
   deps.state.setPending(chatId, 'qualify', 24 * HOUR, now, r.meta);

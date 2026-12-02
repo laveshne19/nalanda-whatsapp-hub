@@ -59,3 +59,9 @@ Broadcast messages to a list of numbers (for example 100 a day) will be a separa
 
 ## Human replies (2 Dec 2026)
 All customer replies follow docs/HUMAN_REPLY_RULES.md: typing pause, spacing between sends, varied wording, no menu style text.
+
+## Corporate gifting number (added 2 Dec 2026)
+- 91155 13366 is a separate OpenWA session ("corporate-gifting") for corporategiftingindia.co. Its messages arrive at /webhook/openwa-gifting and are answered from that number. Alerts to staff still come from the main number.
+- Every message there is treated as a gifting enquiry unless it is clearly something else (order tracking with an order number, cancellation, a person wanting a human). The chat (src/gifting.js) reads items and quantities per item, budget per piece or in total, occasion, who the gifts are for, headcount, city, date, branding wish and company, answers common questions (minimum quantity, GST invoice, delivery, branding, payment, brands, e-gift cards, catalogue), asks only for what is missing, then hands a summary to the staff chat. Orders of 25 or more pieces also get a call.
+- Facts used in answers come from the website: 12 years, 500+ clients, 61 authorised brands, 14,537 products, most gifting orders start from 25 to 50 units, GST invoice on every order, delivery across India from Chandigarh, no fixed lead time (the team confirms), branding and payment terms confirmed by the team with the quote, 20+ e-gift card brands. Do not promise anything the website does not say.
+- Calls to customers only between 11 AM and 7 PM, Monday to Saturday.

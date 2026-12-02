@@ -99,6 +99,9 @@ function facade({ cloud, openwa, config }) {
     sendText: (chat, text) => (staff.has(chat) ? openwa.sendText(chat, text) : cloud.sendText(chat, text)),
     sendDocument: (chat, b64, caption, filename) => cloud.sendDocument(chat, b64, caption, filename),
     sendImage: undefined,
+    listChats: cloud.listChats ? (n) => cloud.listChats(n) : undefined,
+    history: cloud.history ? (c, n) => cloud.history(c, n) : undefined,
+    media: cloud.media ? (c, m) => cloud.media(c, m) : undefined,
   };
 }
 

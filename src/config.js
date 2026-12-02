@@ -84,6 +84,11 @@ function fromEnv(env = process.env) {
       (env.PAYMENTS_OPENWA_KEY || '').trim() && (env.PAYMENTS_SESSION_ID || '').trim()
         ? { baseUrl: need('OPENWA_URL'), apiKey: env.PAYMENTS_OPENWA_KEY.trim(), sessionId: env.PAYMENTS_SESSION_ID.trim() }
         : null,
+    // The corporate gifting number (corporategiftingindia.co): its own OpenWA session, its own chat rules.
+    gifting:
+      (env.GIFTING_OPENWA_KEY || '').trim() && (env.GIFTING_SESSION_ID || '').trim()
+        ? { baseUrl: need('OPENWA_URL'), apiKey: env.GIFTING_OPENWA_KEY.trim(), sessionId: env.GIFTING_SESSION_ID.trim() }
+        : null,
     payments: {
       groupId: (env.PAYMENTS_GROUP_ID || '').trim() || null,
       everyMinutes: Number(env.PAYMENTS_EVERY_MINUTES || 30),
