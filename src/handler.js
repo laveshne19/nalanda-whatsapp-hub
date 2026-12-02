@@ -5,6 +5,7 @@ const { lookupOrder, findRecentOrderByPhone, phoneKey } = require('./shopify');
 const leads = require('./leads');
 const qualify = require('./qualify');
 const gifting = require('./gifting');
+const { via } = require('./channels');
 const chatModule = (deps) => (deps.channel === 'gifting' ? gifting : qualify);
 const { buildInvoicePdf } = require('./invoice');
 const { buildReport, leadsText } = require('./report');
@@ -476,7 +477,7 @@ async function finalizeLead(deps, lead, chatId, now) {
   lead.status = kind === 'hot' || kind === 'warm' ? 'needs_call' : kind;
   deps.state.saveLead(lead);
   deps.state.bump(`lead_${kind}`, now);
-  return reply(deps, chatId, T.leadDone(lead, kind), `lead_${kind}`, now, { staffText: leadAlert(lead, kind) });
+  return reply(deps, chatId, T.leadDone(lead, kind), `lead_${kind}`, now, { staffText: leadAlert(lead, kind), noVia: true });
 }
 
 /** The customer tapped the website chat button, so their first message carries the enquiry ref. */
@@ -585,9 +586,9 @@ async function reply(deps, chatId, text, intent, now, opts = {}) {
   if (opts.startHandoff) state.startHandoff(chatId, config.limits.handoffHours * HOUR, now);
   if (opts.handoff || opts.startHandoff) state.bump('handoff', now);
   if (opts.staffText) {
-    await notifyStaff(deps, opts.staffText);
+    await notifyStaff(deps, opts.staffText + (opts.noVia ? '' : via(deps)));
   } else if (opts.handoff) {
-    await notifyStaff(deps, staffNote(opts.handoff.kind, `+${opts.handoff.phone || 'unknown'}`, opts.handoff.body));
+    await notifyStaff(deps, staffNote(opts.handoff.kind, `+${opts.handoff.phone || 'unknown'}`, opts.handoff.body) + via(deps));
   }
   log(`[reply] ${intent} -> ${maskPhone(chatId)}`);
   return { action: 'replied', intent };

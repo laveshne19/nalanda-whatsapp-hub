@@ -4,6 +4,7 @@
 // Rule for every string here: no em dashes, no robotic filler.
 
 const { summary } = require('./leads');
+const { formSource } = require('./channels');
 const { pickVariant: v } = require('./humanize');
 
 const SITE = 'https://www.nalandaenterprises.com';
@@ -205,7 +206,7 @@ function leadNew(lead) {
   const who = `${lead.name || 'No name'}, +${lead.phone}${lead.company ? `, ${lead.company}` : ''}`;
   return (
     `[New lead ${lead.ref}] ${who}. ${lead.product || 'No item given'}${lead.qty ? `, ${lead.qty} units` : ''}. ` +
-    `Source: ${lead.source}.${lead.note ? ` Note: ${lead.note}` : ''}`
+    `Source: ${lead.source}.${lead.note ? ` Note: ${lead.note}` : ''}` + formSource(lead)
   );
 }
 
@@ -213,7 +214,7 @@ function leadAlert(lead, kind) {
   const label = { hot: 'HOT lead', warm: 'Lead', low: 'Small lead', single: 'Single piece', closed: 'Not interested', stale: 'No reply yet' }[kind] || 'Lead';
   const call = kind === 'hot' ? ' CALL NOW.' : kind === 'warm' || kind === 'stale' ? ' Please call.' : '';
   const who = `${lead.name || 'No name'}, +${lead.phone}${lead.company ? `, ${lead.company}` : ''}`;
-  return `[${label} ${lead.ref}] ${who}: ${summary(lead)}.${call}`;
+  return `[${label} ${lead.ref}] ${who}: ${summary(lead)}.${call}${formSource(lead)}`;
 }
 
 module.exports = { T, orderStatus, staffNote, leadNew, leadAlert };

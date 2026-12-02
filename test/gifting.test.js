@@ -100,3 +100,17 @@ test('a simple enquiry only asks for budget and the exact product, never customi
 test('a budget followed by a city name is not read as lakhs', () => {
   assert.equal(g.parse('under Rs 2000, Ludhiana', null).budgetMax, 2000);
 });
+
+test('every lead alert says where it came from, so the team knows which number to call back from', async () => {
+  const sent = [];
+  const deps = {
+    state: new State(null), channel: 'gifting',
+    openwa: { sendText: async (c, t) => { sent.push(t); return { messageId: 'm' + sent.length }; } },
+    config: { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 20, handoffHours: 12 }, shopify: null },
+    log: () => {},
+  };
+  await handleEvent({ event: 'message.received', idempotencyKey: 'src1', data: { id: 's', from: '919876543210@c.us', body: 'Need 50 Larah dinner sets, budget 3000', type: 'chat', isGroup: false } }, deps);
+  const alert = sent.find((t) => /Corporate gifting lead/.test(t));
+  assert.match(alert, /Source: corporategiftingindia\.co/);
+  assert.match(alert, /WhatsApp \+91 91155 13366/);
+});

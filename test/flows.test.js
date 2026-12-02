@@ -462,7 +462,7 @@ test('the owner alerts the bot itself sends do not count as staff replies', asyn
   const { deps, state } = setup({ config: { staffReplyPauses: true } });
   await handleEvent(msg('I need wholesale rates for power banks'), deps);
   // OpenWA reports the alert the bot sent to the owner as a sent message
-  await handleEvent({ event: 'message.sent', data: { id: 'X', chatId: OWNER, to: OWNER, body: '[Bulk or wholesale enquiry] from +919876543210: I need wholesale rates for power banks' } }, deps);
+  await handleEvent({ event: 'message.sent', data: { id: 'X', chatId: OWNER, to: OWNER, body: '[Bulk or wholesale enquiry] from +919876543210: I need wholesale rates for power banks [Source: WhatsApp +91 91151 13331, Nalanda Enterprises.]' } }, deps);
   assert.equal(state.handoffActive(OWNER, T0), false);
 });
 
