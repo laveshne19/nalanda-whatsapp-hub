@@ -86,6 +86,8 @@ const AUDIENCES = [
   [/\b(doctors?|mrs?|medical\s+reps?|field\s+(force|staff))\b/i, 'doctors and the field team'],
 ];
 
+const BRANDS = /\b(boat|portronics|samsung|philips|borosil|prestige|havells|bajaj|usha|lifelong|cello|bonjour|larah|hydra|kraft|whirlpool|haier|ifb|skyline|crompton|belkin|milton|tupperware|noise|fire-?boltt|oneplus|realme|xiaomi|jbl|sony|lg|apple|dell|lenovo|vega|safari|american\s+tourister|wildcraft|model|series|sku)\b/i;
+
 const num = (s) => Number(String(s).replace(/,/g, ''));
 function scale(n, suffix) {
   const s = String(suffix || '').toLowerCase();
@@ -134,7 +136,7 @@ function parseItems(text) {
 
 function parseBudget(t) {
   const out = {};
-  const n = '([\\d,]+(?:\\.\\d+)?)\\s*(k|thousand|lakhs?|lacs?|l|cr|crore)?';
+  const n = '([\\d,]+(?:\\.\\d+)?)(?:\\s*(k|thousand|lakhs?|lacs?|l|cr|crore)\\b)?';
   const range = t.match(new RegExp(`(?:₹|rs\\.?|inr)?\\s*${n}\\s*(?:to|-|–|and)\\s*(?:₹|rs\\.?|inr)?\\s*${n}\\s*(?:rs|rupees|per|each|/-|a\\s+piece|ka)?`, 'i'));
   const per = t.match(new RegExp(`(?:₹|rs\\.?|inr)\\s*${n}\\s*(?:/-)?\\s*(?:per|each|a\\s+piece|/\\s*(?:pc|piece|head|person))`, 'i')) ||
     t.match(new RegExp(`${n}\\s*(?:rs|rupees|₹)?\\s*(?:per|each|a\\s+piece|/\\s*(?:pc|piece|head|person))`, 'i'));
@@ -204,7 +206,7 @@ function parse(text, asking) {
 
   Object.assign(out, parseBudget(t));
   if (asking === 'budget' && out.budgetMax === undefined && out.budgetTotal === undefined) {
-    const bare = t.match(/^\s*(?:₹|rs\.?)?\s*([\d,]+(?:\.\d+)?)\s*(k|thousand|lakhs?|lacs?|l)?\s*(?:rs|rupees|per piece|each|\/-)?\s*[.!]?\s*$/i);
+    const bare = t.match(/^\s*(?:₹|rs\.?)?\s*([\d,]+(?:\.\d+)?)\s*(?:\s*(k|thousand|lakhs?|lacs?|l)\b)?\s*(?:rs|rupees|per piece|each|\/-)?\s*[.!]?\s*$/i);
     if (bare) {
       const x = scale(num(bare[1]), bare[2]);
       if (x >= 20) out.budgetMax = x;
@@ -225,6 +227,11 @@ function parse(text, asking) {
   }
   const company = parseCompany(t);
   if (company) out.company = company;
+  const brand = t.match(BRANDS);
+  if (brand) out.exact = brand[0];
+  else if (asking === 'exact' && out.budgetMax === undefined && out.budgetTotal === undefined && !out.qty && !out.items) {
+    out.exact = /^\s*(no|nope|nahi|not sure|don'?t know|any|suggest|you suggest|your choice)\b/i.test(t) ? 'open to suggestions' : t.trim().slice(0, 60);
+  }
   return out;
 }
 
@@ -265,8 +272,8 @@ function answerFor(text) {
 
 // ---- what we still need and how we ask ----
 const ASKS = {
-  what: ['What are you planning to gift? Any particular products, or a category like earbuds, bottles, bags or home appliances?',
-    'Which gifts do you have in mind? It can be one product or a few, or just a category and I will help narrow it down.'],
+  what: ['Which products are you looking for? A category like earbuds, bottles, bags, dinner sets or home appliances is fine.',
+    'Which products do you need? It can be one product or a few, or just a category.'],
   qty: (meta) => {
     const open = (meta.have.items || []).filter((i) => !i.qty);
     if (open.length >= 2) return `How many pieces of each do you need? For example ${open.slice(0, 2).map((i) => `${PLURAL[i.product] || i.product} 100`).join(' and ')}.`;
@@ -279,23 +286,21 @@ const ASKS = {
     'Who are the gifts for, and what is the occasion?'],
   cityDate: ['Which city should we deliver to, and by when do you need them?',
     'Where should the gifts be delivered, and by what date?'],
-  branding: ['Do you want your company logo or branding on the gifts, or plain gifts?',
-    'Would you like the gifts branded with your company name or logo?'],
+  exact: ['Do you have a particular brand or model in mind, or should we suggest options within your budget?',
+    'Is there a specific brand or model you want, or shall we suggest what fits your budget?'],
 };
 
 function nextAsks(meta) {
   const h = meta.have;
-  const asked = (k) => (meta.asked || []).filter((a) => a === k).length;
+  const asked = (k) => (meta.asked || []).filter((x) => x === k).length;
   const items = h.items || [];
-  const hasQty = (h.qty || h.headcount || (items.length && items.every((i) => i.qty)));
+  const hasQty = h.qty || h.headcount || (items.length && items.every((i) => i.qty));
   const order = [];
   if (!items.length) order.push('what');
   if (!hasQty) order.push('qty');
   if (h.budgetMax === undefined && h.budgetTotal === undefined) order.push('budget');
-  if (!h.occasion && !h.audience) order.push('who');
-  if (!h.city && !h.date) order.push('cityDate');
-  if (!h.branding) order.push('branding');
-  return order.filter((k) => asked(k) < 2);
+  if (items.length && !h.exact) order.push('exact');
+  return order.filter((k) => asked(k) < (k === 'exact' ? 1 : 2));
 }
 
 const pickAsk = (meta, k) => (typeof ASKS[k] === 'function' ? ASKS[k](meta) : v(`${meta.seed}|${k}|${(meta.asked || []).length}`, ASKS[k]));
@@ -323,6 +328,7 @@ function summary(meta) {
   if (h.audience && !h.headcount) bits.push(`for: ${h.audience}`);
   if (h.city) bits.push(`city: ${h.city}`);
   if (h.date) bits.push(`needed: ${h.date}`);
+  if (h.exact) bits.push(`product preference: ${h.exact}`);
   if (h.branding) bits.push(`gifts ${h.branding}`);
   if (h.company) bits.push(`company: ${h.company}`);
   return bits.join(', ') || 'details not shared yet';
@@ -344,7 +350,6 @@ function acknowledge(got, meta) {
   if (got.city && got.date) tail.push(`delivery to ${got.city} by ${got.date}`);
   else if (got.city) tail.push(`delivery to ${got.city}`);
   else if (got.date) tail.push(`needed ${got.date}`);
-  if (got.branding) tail.push(got.branding.startsWith('plain') ? 'plain, no branding' : 'with your branding');
   if (!head && !tail.length) return '';
   const lead = head ? `Got it, ${head}` : 'Noted';
   return `${lead}${tail.length ? ', ' + tail.join(', ') : ''}. `;
@@ -395,7 +400,7 @@ function totalQty(h) {
 function composeAsk(meta, asks) {
   const pick = asks.slice(0, 2);
   meta.asked.push(...pick);
-  if (pick.length === 2 && pick[0] === 'what' && pick[1] === 'qty') return 'What are you planning to gift, and roughly how many pieces do you need?';
+  if (pick.length === 2 && pick[0] === 'what' && pick[1] === 'qty') return 'Which products are you looking for, and roughly how many pieces do you need?';
   if (pick.length === 2 && pick[0] === 'qty' && pick[1] === 'budget') {
     const open = (meta.have.items || []).filter((i) => !i.qty);
     return open.length >= 2 ? `${pickAsk(meta, 'qty')} And what budget per piece are you thinking of?` : 'How many pieces do you need, and what budget per piece are you thinking of?';
@@ -446,8 +451,8 @@ function step(meta, body) {
 /** A plain hello with nothing in it yet. */
 function greeting(seed) {
   return v(seed, [
-    'Hi, thanks for messaging Nalanda Enterprises for corporate gifting. What are you planning to gift, for whom, and roughly how many pieces? Tell me what you have in mind and I will help from there.',
-    'Hello, welcome to Nalanda Enterprises corporate gifting. Are you looking for gifts for employees, clients or dealers? Share the items, quantity and budget if you have them.',
+    'Hi, thanks for messaging Nalanda Enterprises. Which products are you looking for, and roughly how many pieces do you need?',
+    'Hello, welcome to Nalanda Enterprises. Tell me the product you need and the quantity, and I will help from there.',
   ]);
 }
 

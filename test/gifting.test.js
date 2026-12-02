@@ -37,7 +37,7 @@ test('a question is answered from the website facts, then the chat goes on', () 
 });
 
 test('a complete enquiry is closed in one go and handed over with a summary', () => {
-  const r = g.start('We are Sharma Pharma Pvt Ltd. Need gift hampers for 80 doctors under Rs 2000 with our logo, Ludhiana, before Diwali', 'text', 'a');
+  const r = g.start('We are Sharma Pharma Pvt Ltd. Need Borosil gift hampers for 80 doctors under Rs 2000, Ludhiana, before Diwali', 'text', 'a');
   assert.equal(r.done, true);
   assert.match(r.summary, /80 hampers/);
   assert.match(r.summary, /Ludhiana/);
@@ -60,8 +60,9 @@ test('on the gifting number a gift enquiry starts the chat and the team gets a l
     log: () => {},
   };
   const ev = (body, n) => ({ event: 'message.received', idempotencyKey: `g${n}`, data: { id: `m${n}`, from: '919876543210@c.us', body, type: 'chat', isGroup: false } });
-  await handleEvent(ev('Hi, need 200 power banks for employees for Diwali, budget 700, Mohali by 10 Dec, with our logo', 1), deps);
+  await handleEvent(ev('Hi, need 200 Portronics power banks for employees for Diwali, budget 700, Mohali by 10 Dec', 1), deps);
   assert.match(sent[0].t, /Got it, 200 power banks/);
+  assert.ok(!/logo|custom/i.test(sent[0].t));
   assert.match(sent[1].t, /Corporate gifting lead/);
   assert.match(sent[1].t, /200 power banks/);
 });
@@ -80,4 +81,22 @@ test('a chat the team has already written in is left alone, a first time writer 
   };
   assert.equal((await run([{ id: 'a', fromMe: true, body: 'yes sir' }])).length, 0);
   assert.ok((await run([{ id: 'b', fromMe: false, body: 'hello' }])).length > 0);
+});
+
+test('a simple enquiry only asks for budget and the exact product, never customisation, then hands over', () => {
+  let r = g.start('Need 50 dinner sets', 'text', 'q');
+  assert.equal(r.done, false);
+  assert.match(r.text, /budget/i);
+  assert.match(r.text, /brand or model/i);
+  assert.ok(!/logo|brand(ed|ing)|custom|personali|occasion|which city|by when/i.test(r.text.replace(/brand or model/i, '')));
+  r = g.step(r.meta, 'around 3000 each, Larah');
+  assert.equal(r.done, true);
+  assert.match(r.summary, /50 dinner sets/);
+  assert.match(r.summary, /3,000/);
+  assert.match(r.summary, /Larah/);
+  assert.ok(!/logo|custom/i.test(r.text));
+});
+
+test('a budget followed by a city name is not read as lakhs', () => {
+  assert.equal(g.parse('under Rs 2000, Ludhiana', null).budgetMax, 2000);
 });
