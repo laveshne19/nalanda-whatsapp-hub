@@ -65,3 +65,19 @@ test('on the gifting number a gift enquiry starts the chat and the team gets a l
   assert.match(sent[1].t, /Corporate gifting lead/);
   assert.match(sent[1].t, /200 power banks/);
 });
+
+test('a chat the team has already written in is left alone, a first time writer is answered', async () => {
+  const run = async (history) => {
+    const sent = [];
+    const deps = {
+      state: new State(null), channel: 'gifting',
+      openwa: { sendText: async (c, t) => { sent.push(t); return { messageId: 'm' }; }, history: async () => history },
+      config: { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 20, handoffHours: 12 }, shopify: null },
+      log: () => {},
+    };
+    await handleEvent({ event: 'message.received', idempotencyKey: 'k' + Math.random(), data: { id: 'x', from: '919811111111@c.us', body: 'Need 100 power banks for employees', type: 'chat', isGroup: false } }, deps);
+    return sent;
+  };
+  assert.equal((await run([{ id: 'a', fromMe: true, body: 'yes sir' }])).length, 0);
+  assert.ok((await run([{ id: 'b', fromMe: false, body: 'hello' }])).length > 0);
+});

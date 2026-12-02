@@ -92,6 +92,10 @@ async function handleEvent(payload, deps) {
   // a person is already talking to this customer: stay out of it, whatever they send
   if (state.handoffActive(chatId, now)) return { action: 'human_handling' };
 
+  // The gifting number is also the team's own number for suppliers, dealers and regular customers.
+  // Only people who write to it for the first time are answered by the bot.
+  if (deps.channel === 'gifting' && (await isKnownContact(deps, chatId, now))) return { action: 'known_contact' };
+
   const textual = !data.type || data.type === 'chat' || data.type === 'text';
   if (!textual && !body) {
     // pictures, voice notes and documents: ask what they need in a human way, once
@@ -274,6 +278,27 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
     return null;
   }
   return null;
+}
+
+/** True when the team has already written in this chat (checked once, remembered). Unsure means treat as known. */
+async function isKnownContact(deps, chatId, now) {
+  const { state } = deps;
+  state.data.giftSeen = state.data.giftSeen || {};
+  const mark = state.data.giftSeen[chatId];
+  if (mark) return mark === 'known';
+  if (!deps.openwa.history) return false;
+  try {
+    const msgs = await deps.openwa.history(chatId, 40);
+    const arr = Array.isArray(msgs) ? msgs : (msgs && (msgs.data || msgs.messages)) || [];
+    const ours = arr.some((m) => m && m.fromMe && !state.isBotMessage(m.id));
+    state.data.giftSeen[chatId] = ours ? 'known' : 'new';
+    if (ours) state.startHandoff(chatId, 30 * 24 * HOUR, now);
+    state._save();
+    return ours;
+  } catch (e) {
+    (deps.log || (() => {}))(`[gifting] could not check history for ${maskPhone(chatId)}: ${e.message}`);
+    return true; // not sure, so stay silent rather than answer a supplier
+  }
 }
 
 // ---------------------------------------------------------------- finding out what the customer needs

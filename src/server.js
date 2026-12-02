@@ -219,7 +219,6 @@ if (require.main === module) {
     maybeSendDailyReport(deps).catch((e) => log(`[report] ${e.message}`));
     sweepLeads(deps).catch((e) => log(`[sweep] ${e.message}`));
     scanBacklog(deps).catch((e) => log(`[backlog] ${e.message}`));
-    if (giftingDeps) scanBacklog(giftingDeps).catch((e) => log(`[gifting backlog] ${e.message}`));
     followUpLeads(deps).catch((e) => log(`[followup] ${e.message}`));
     maybeSendStaffReports(deps).catch((e) => log(`[staffreports] ${e.message}`));
     maybeSendShipments(deps).catch((e) => log(`[shipments] ${e.message}`));
