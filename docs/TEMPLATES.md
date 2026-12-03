@@ -13,13 +13,13 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Customer says hi or hello**
 
-> Hi, thanks for messaging Nalanda Enterprises. How can I help you today? Tell me if it is an order update, your bill, a product you are looking for, or a bulk requirement.
+> Hello, welcome to Nalanda Enterprises. What can I help you with? You can ask about an order, a bill, a product, or a bigger quantity for gifting or your shop.
 
 ## Order tracking
 
 **Customer asks for tracking without an order number**
 
-> Sure, I can check that. Please send your order number, for example #1234.
+> Of course. Could you share the order number? It looks like #1234.
 
 **Order shipped, with courier and tracking number**
 
@@ -38,7 +38,7 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Order number not found**
 
-> I am not able to see an order #1234. Could you check the number once more? If it is right, tell me and our team will help.
+> I could not find order #1234. Please check the number and send it again, or tell me and our team will look into it.
 
 **Message is from a different phone than the order (privacy)**
 
@@ -86,7 +86,7 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Customer asks for a person, or complaint or refund**
 
-> Sure, I have let our team know and they will get back to you here soon. Our hours: 10am to 7pm, Monday to Saturday.
+> Okay, I have passed this to our team and they will reply here soon. Our hours: 10am to 7pm, Monday to Saturday.
 
 ## Bulk, wholesale and corporate gifting
 
@@ -101,7 +101,7 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **After the customer sends the details**
 
-> Thanks for the details, noted. Someone from our team will reply here shortly.
+> Thank you, we have noted this. Our team will get back to you here shortly.
 
 ## Website enquiries (Get quote form)
 

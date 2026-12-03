@@ -114,3 +114,19 @@ test('every lead alert says where it came from, so the team knows which number t
   assert.match(alert, /Source: corporategiftingindia\.co/);
   assert.match(alert, /WhatsApp \+91 91155 13366/);
 });
+
+test('a lone 50 after a quantity and budget question is the quantity, not a budget of 50 rupees', () => {
+  let r = g.start('I need dinner sets', 'text', 'k');
+  assert.equal(r.done, false);
+  r = g.step(r.meta, '50');
+  assert.equal(r.meta.have.budgetMax, undefined);
+  assert.equal(r.meta.have.items[0].qty, 50);
+  r = g.step(r.meta, 'around 900 to 1000');
+  assert.equal(r.meta.have.budgetMin, 900);
+});
+
+test('a plain request for the shop location is answered with the address and flagged for the team', () => {
+  const r = g.start('Sir ek baar location send kr dijiye', 'text', 'k');
+  assert.match(r.text, /Sector 19D, Chandigarh/);
+  assert.match(g.summary(r.meta), /location/);
+});

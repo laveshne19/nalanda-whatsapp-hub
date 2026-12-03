@@ -199,9 +199,13 @@ function parse(text, asking) {
     const v = num(generalQty[1]);
     if (v >= 1 && v <= 100000) out.qty = v;
   }
-  if (asking === 'qty' && !out.qty && !out.items) {
-    const bare = t.match(/^\s*(\d[\d,]*)\s*(?:only|pcs?|pieces?|each)?\s*[.!]?\s*$/i);
-    if (bare) out.qty = num(bare[1]);
+  if ((asking === 'qty' || asking === 'qty+budget') && !out.qty && !out.items) {
+    const bare = t.match(/^\s*(\d[\d,]*)\s*(?:only|pcs?|pieces?|each|nos)?\s*[.!]?\s*$/i);
+    if (bare) {
+      const v = num(bare[1]);
+      if (asking === 'qty' || v <= 500) out.qty = v;
+      else out.budgetMax = v;
+    }
   }
 
   Object.assign(out, parseBudget(t));
@@ -213,6 +217,14 @@ function parse(text, asking) {
     }
   }
 
+  if ((asking === 'budget' || asking === 'qty+budget') && out.budgetMax === undefined && out.budgetTotal === undefined && out.items === undefined) {
+    const rg = t.match(/(\d[\d,]*)\s*(k)?\s*(?:to|-|\u2013|and)\s*(\d[\d,]*)\s*(k)?/i);
+    if (rg) {
+      const a = scale(num(rg[1]), rg[2] || rg[4]);
+      const b = scale(num(rg[3]), rg[4]);
+      if (a >= 20 && b >= a && b < 10000000) { out.budgetMin = a; out.budgetMax = b; }
+    }
+  }
   for (const [rx, label] of OCCASIONS) if (rx.test(t)) { out.occasion = label; break; }
   for (const [rx, label] of AUDIENCES) if (rx.test(t)) { out.audience = label; break; }
   const city = parseCity(t, asking);
@@ -257,7 +269,9 @@ const KB = [
     () => 'I will ask our team about a sample for your product and let you know.'],
   ['payment', /\b(payment|advance|credit|terms|upi|cheque|neft)\b/i,
     () => 'Our team confirms the payment terms along with the quotation.'],
-  ['who', /\b(who\s+are\s+you|where\s+are\s+you|address|located|location|office|kahan)\b/i,
+  ['location', /\b(location|address|pin|map|kahan|kidhar|shop\s+(ka|kahan)|where\s+(are|is)|office)\b/i,
+    () => 'We are at SCF-4, Sector 19D, Chandigarh. I will ask our team to send you the location pin here.'],
+  ['who', /\b(who\s+are\s+you|located|about\s+(you|your\s+company))\b/i,
     () => 'We are Nalanda Enterprises, an authorised corporate gifting partner based in Sector 19D, Chandigarh, with 12 years of bulk gifting across India.'],
   ['call', /\b(call\s+me|phone\s+call|talk\s+to|speak\s+to|callback|call\s+back)\b/i,
     () => 'Of course, I will ask our gifting team to call you. Calls are between 11 AM and 7 PM, Monday to Saturday.'],
@@ -265,7 +279,7 @@ const KB = [
 
 function answerFor(text) {
   const t = String(text || '');
-  if (!/[?]|\b(do|can|is|are|what|which|how|kya|kitna|kitne|please\s+(tell|share|send)|need\s+to\s+know|want\s+to\s+know)\b/i.test(t) && t.split(/\s+/).length > 6) return null;
+  if (!/[?]|\b(do|can|is|are|what|which|how|kya|kitna|kitne|please\s+(tell|share|send)|need\s+to\s+know|want\s+to\s+know)\b/i.test(t) && t.split(/\s+/).length > 14) return null;
   for (const [key, rx, fn] of KB) if (rx.test(t)) return { key, text: fn() };
   return null;
 }
@@ -329,6 +343,7 @@ function summary(meta) {
   if (h.city) bits.push(`city: ${h.city}`);
   if (h.date) bits.push(`needed: ${h.date}`);
   if (h.exact) bits.push(`product preference: ${h.exact}`);
+  if (h.locationAsked) bits.push('asked for our shop location, please send the pin');
   if (h.branding) bits.push(`gifts ${h.branding}`);
   if (h.company) bits.push(`company: ${h.company}`);
   return bits.join(', ') || 'details not shared yet';
@@ -415,6 +430,7 @@ function start(body, source, seed = '') {
   const got = parse(body, null);
   mergeInto(meta, got);
   const ans = answerFor(body);
+  if (ans && ans.key === 'location') meta.have.locationAsked = true;
   let text = v(seed, OPENERS[meta.source] || OPENERS.text);
   if (meta.source === 'voice') {
     meta.asked.push('what', 'qty');
@@ -436,10 +452,20 @@ function start(body, source, seed = '') {
 function step(meta, body) {
   meta.turns = (meta.turns || 0) + 1;
   const asked = meta.asked || [];
-  const asking = asked[asked.length - 1] || null;
-  const got = parse(body, asking === 'cityDate' ? 'cityDate' : asking);
+  // We often ask two things at once. A short answer belongs to the first one that is still open.
+  const h0 = meta.have;
+  const open = (k) =>
+    k === 'qty' ? !(h0.qty || h0.headcount || (h0.items || []).some((i) => i.qty))
+      : k === 'budget' ? h0.budgetMax === undefined && h0.budgetTotal === undefined
+        : k === 'exact' ? !h0.exact
+          : true;
+  const lastTwo = asked.slice(-2);
+  let asking = lastTwo.find(open) || asked[asked.length - 1] || null;
+  if (lastTwo.includes('qty') && lastTwo.includes('budget') && open('qty') && open('budget')) asking = 'qty+budget';
+  const got = parse(body, asking);
   mergeInto(meta, got);
   const ans = answerFor(body);
+  if (ans && ans.key === 'location') meta.have.locationAsked = true;
   const ack = acknowledge(got, meta);
   const asks = nextAsks(meta);
   const heard = Object.keys(got).length > 0;
