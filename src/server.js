@@ -133,7 +133,7 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
       (async () => {
         for (const m of j.messages) {
           try {
-            await clientFor[m.session || 'hub'].sendText(m.chat, m.text.replace(/[–—]/g, ','));
+            await clientFor[m.session || 'hub'].sendText(m.chat, m.raw === true ? m.text : m.text.replace(/[–—]/g, ','));
           } catch (e) {
             log(`[send-now] failed: ${e.message}`);
           }
