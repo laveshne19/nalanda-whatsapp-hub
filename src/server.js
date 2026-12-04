@@ -13,6 +13,7 @@ const { scanPayments, maybeSendPaymentSummary } = require('./paymentlog');
 const { retry } = require('./util');
 const cloudCh = require('./cloud');
 const { createHumanizer } = require('./humanize');
+const { handleApp } = require('./app');
 
 const MAX_BODY = 256 * 1024;
 const MAX_LEAD_BODY = 32 * 1024;
@@ -36,7 +37,7 @@ function readBody(req, limit) {
 }
 
 /** Build the request handler. Exported so tests can run it on a throwaway port. */
-function createServer({ config, state, openwa, fetchImpl, log = console.log, cloud, giftingClient, humanize }) {
+function createServer({ config, state, openwa, fetchImpl, log = console.log, cloud, giftingClient, payClient, humanize }) {
   const deps = { config, state, openwa, fetchImpl, log, cloud, giftingClient, humanize: humanize !== undefined ? humanize : config.humanDelay ? createHumanizer() : null };
 
   return http.createServer(async (req, res) => {
@@ -46,6 +47,11 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
     };
 
     if (req.method === 'GET' && req.url === '/healthz') return send(200, 'ok');
+
+    // Team inbox web app
+    if (req.url === '/app' || req.url.startsWith('/app/') || req.url.startsWith('/app?')) {
+      if (await handleApp(req, res, { config, state, clients: { main: openwa, gifting: giftingClient, pay: payClient }, log })) return;
+    }
 
     // Website enquiry form (server to server, e.g. a Netlify function). Off unless LEADS_SECRET is set.
     if (req.method === 'POST' && req.url === '/lead/website') {
@@ -170,8 +176,9 @@ if (require.main === module) {
   const openwa = createClient(config.openwa);
   const log = console.log;
   const giftingForServer = config.gifting ? createClient(config.gifting) : null;
+  const payForServer = config.payOpenwa ? createClient(config.payOpenwa) : null;
   const humanize = config.humanDelay ? createHumanizer() : null; // one shared pacer, so no two chats get a reply in the same second
-  const server = createServer({ config, state, openwa, giftingClient: giftingForServer, humanize });
+  const server = createServer({ config, state, openwa, giftingClient: giftingForServer, payClient: payForServer, humanize });
   server.listen(config.port, '0.0.0.0', () => log(`[hub] listening on ${config.port}`));
 
   // Check the Shopify credentials now, so a typo shows up in the logs at start, not on a customer's order.

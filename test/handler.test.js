@@ -146,7 +146,7 @@ test('groups, status posts and own messages are ignored', async () => {
 test('a picture gets a human question about what they need, and staff hear about it', async () => {
   const { deps, sent } = setup();
   await handleEvent(msg('', { type: 'image' }), deps);
-  assert.match(sent[0].text, /Thanks for sharing the product picture/);
+  assert.match(sent[0].text, /Received your product picture/);
   assert.match(sent[0].text, /how many pieces/i);
   assert.match(sent[0].text, /budget/i);
   assert.doesNotMatch(sent[0].text, /(passed this|let our team know)/);
@@ -164,7 +164,7 @@ test('two pictures in a row get one question, not two', async () => {
 test('a voice note is answered kindly and asked to be typed', async () => {
   const { deps, sent } = setup();
   await handleEvent(msg('', { type: 'ptt' }), deps);
-  assert.match(sent[0].text, /cannot listen to voice messages/);
+  assert.match(sent[0].text, /not able to play voice messages/);
   assert.match(sent[0].text, /type/i);
 });
 
@@ -178,8 +178,8 @@ test('the whole chat: ask, learn quantity and budget, then pass to the team with
   const r4 = await handleEvent(msg('Chandigarh, by 10 Dec'), deps);
   assert.equal(r4.intent, 'qualified');
   const toCustomer = sent.filter((s) => s.chatId === CUSTOMER).map((s) => s.text);
-  assert.match(toCustomer[toCustomer.length - 1], /Thank you, that gives me a clear idea/);
-  assert.match(toCustomer[toCustomer.length - 1], /someone from our team will also call you/);
+  assert.match(toCustomer[toCustomer.length - 1], /Okay sir, noted/);
+  assert.match(toCustomer[toCustomer.length - 1], /our team will also call you/);
   const staff = sent.filter((s) => s.chatId === '919999900000@c.us').map((s) => s.text).pop();
   assert.match(staff, /Customer requirement \(10\+ pieces, call them\)/);
   assert.match(staff, /quantity: 20/);

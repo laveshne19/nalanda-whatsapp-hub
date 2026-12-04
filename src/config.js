@@ -47,6 +47,8 @@ function fromEnv(env = process.env) {
       const c = { token: (env.CLOUD_TOKEN || '').trim(), phoneNumberId: (env.CLOUD_PHONE_NUMBER_ID || '').trim(), appSecret: (env.CLOUD_APP_SECRET || '').trim(), verifyToken: (env.CLOUD_VERIFY_TOKEN || '').trim(), apiVersion: (env.CLOUD_API_VERSION || 'v21.0').trim() };
       return c.token && c.phoneNumberId && c.appSecret && c.verifyToken ? c : null;
     })(),
+    // The team inbox web app (/app). Off unless a code of at least 10 characters is set.
+    app: (env.APP_CODE || '').trim().length >= 10 ? { code: env.APP_CODE.trim() } : null,
     humanDelay: (env.HUMAN_DELAY || 'true').trim().toLowerCase() !== 'false',
     wholesaleContact: (env.WHOLESALE_CONTACT || '').trim() || null,
     reportHourIst: Number(env.REPORT_HOUR_IST || 20),

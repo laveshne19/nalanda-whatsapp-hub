@@ -13,13 +13,13 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Customer says hi or hello**
 
-> Hi, this is Nalanda Enterprises. How can I help you? If you are checking an order just send the order number, otherwise tell me what you are looking for.
+> Hello sir, this is Nalanda Enterprises. If you want order status please send the order number, otherwise tell me what you are looking for.
 
 ## Order tracking
 
 **Customer asks for tracking without an order number**
 
-> Happy to check. What is the order number, something like #1234?
+> Sure, I will check. Please send the order number sir, like #1234.
 
 **Order shipped, with courier and tracking number**
 
@@ -38,15 +38,15 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Order number not found**
 
-> I am not able to see an order #1234. Could you check the number once more? If it is right, tell me and our team will help.
+> I cannot see order #1234 sir. Please check the number again. If it is correct, tell me and our team will help you.
 
 **Message is from a different phone than the order (privacy)**
 
-> For your privacy I can only share order details when you message from the phone number used on the order. Tell me and our team will help you.
+> Sir, for privacy I can share order details only from the phone number used on the order. Please tell me and our team will help you.
 
 **Shopify could not be checked just now**
 
-> I could not check that just now. I have passed it to our team and they will reply here soon.
+> Sir, I could not check that right now. I have passed it to our team, they will reply here soon.
 
 ## Order cancellation
 
@@ -82,11 +82,11 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Problem with a product, installation, return, warranty**
 
-> Sorry about that, and thank you for telling us. I have passed this to our support team with your message, and they will reply here soon. If you have your order number or a photo of the problem, please send it here.
+> Sorry for the trouble sir, thank you for telling us. I have passed this to our support team with your message, they will reply here soon. If you have the order number or a photo of the problem, please send it here.
 
 **Customer asks for a person, or complaint or refund**
 
-> Sure, I have let our team know and they will get back to you here soon. Our hours: 10am to 7pm, Monday to Saturday.
+> Sure sir, I have let our team know, they will get back to you here soon. Our hours: 10am to 7pm, Monday to Saturday.
 
 ## Bulk, wholesale and corporate gifting
 
@@ -101,7 +101,7 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **After the customer sends the details**
 
-> Thanks for the details, noted. Someone from our team will reply here shortly.
+> Thanks sir for the details, noted. Someone from our team will reply here shortly.
 
 ## Website enquiries (Get quote form)
 

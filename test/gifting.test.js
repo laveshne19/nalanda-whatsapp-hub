@@ -61,7 +61,7 @@ test('on the gifting number a gift enquiry starts the chat and the team gets a l
   };
   const ev = (body, n) => ({ event: 'message.received', idempotencyKey: `g${n}`, data: { id: `m${n}`, from: '919876543210@c.us', body, type: 'chat', isGroup: false } });
   await handleEvent(ev('Hi, need 200 Portronics power banks for employees for Diwali, budget 700, Mohali by 10 Dec', 1), deps);
-  assert.match(sent[0].t, /Got it, 200 power banks/);
+  assert.match(sent[0].t, /Okay sir, 200 power banks/);
   assert.ok(!/logo|custom/i.test(sent[0].t));
   assert.match(sent[1].t, /Corporate gifting lead/);
   assert.match(sent[1].t, /200 power banks/);

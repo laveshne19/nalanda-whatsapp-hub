@@ -16,16 +16,16 @@ const T = {
   // The numbers 1 to 4 still work if a customer sends one, but they are not advertised any more.
   menu: (seed) =>
     v(seed, [
-      'Hi, thanks for messaging Nalanda Enterprises. How can I help you today? Tell me if it is an order update, your bill, a product you are looking for, or a bulk requirement.',
-      'Hello, welcome to Nalanda Enterprises. What can I help you with? You can ask about an order, a bill, a product, or a bigger quantity for gifting or your shop.',
-      'Hi, this is Nalanda Enterprises. How can I help you? If you are checking an order just send the order number, otherwise tell me what you are looking for.',
+      'Hello sir, thanks for messaging Nalanda Enterprises. Please tell me how I can help you, order status, bill, any product or a bulk requirement.',
+      'Hi sir, welcome to Nalanda Enterprises. Tell me what you need, order tracking, bill, a product or bulk order, I will help you.',
+      'Hello sir, this is Nalanda Enterprises. If you want order status please send the order number, otherwise tell me what you are looking for.',
     ]),
 
   askOrderNumber: (seed) =>
     v(seed, [
-      'Sure, I can check that. Please send your order number, for example #1234.',
-      'Of course. Could you share the order number? It looks like #1234.',
-      'Happy to check. What is the order number, something like #1234?',
+      'Sure sir, please send your order number, like #1234.',
+      'Okay sir, please share the order number, something like #1234.',
+      'Sure, I will check. Please send the order number sir, like #1234.',
     ]),
 
   askInvoiceOrder: (seed) =>
@@ -42,16 +42,16 @@ const T = {
 
   notFound: (n, seed) =>
     v(seed, [
-      `I could not find order #${n}. Please check the number and send it again, or tell me and our team will look into it.`,
-      `I am not able to see an order #${n}. Could you check the number once more? If it is right, tell me and our team will help.`,
+      `Sir, I am not able to find order #${n}. Please check the number once and send it again, or tell me and our team will look into it.`,
+      `I cannot see order #${n} sir. Please check the number again. If it is correct, tell me and our team will help you.`,
     ]),
 
   unverified: () =>
-    'For your privacy I can only share order details when you message from the phone number used on the order. ' +
-    'Tell me and our team will help you.',
+    'Sir, for privacy I can share order details only from the phone number used on the order. ' +
+    'Please tell me and our team will help you.',
 
   lookupFailed: () =>
-    'I could not check that just now. I have passed it to our team and they will reply here soon.',
+    'Sir, I could not check that right now. I have passed it to our team, they will reply here soon.',
 
   orderConfirmed: (name) =>
     `Yes, your order #${String(name).replace(/^#/, '')} is confirmed. Our team will call you once to confirm the details, as we do for every order. Thank you for shopping with us.`,
@@ -133,23 +133,22 @@ const T = {
 
   bulkThanks: (seed) =>
     v(seed, [
-      'Thank you, we have noted this. Our team will get back to you here shortly.',
-      'Thanks for the details, noted. Someone from our team will reply here shortly.',
+      'Okay sir, noted. Our team will get back to you here shortly.',
+      'Thanks sir for the details, noted. Someone from our team will reply here shortly.',
     ]),
 
   human: (hours, seed) =>
     v(seed, [
-      'Okay, I have passed this to our team and they will reply here soon.',
-      'Sure, I have let our team know and they will get back to you here soon.',
+      'Okay sir, I have let our team know. They will reply here soon.',
+      'Sure sir, I have let our team know, they will get back to you here soon.',
     ]) + (hours ? ` Our hours: ${hours}.` : ''),
 
   support: () =>
-    'Sorry about that, and thank you for telling us. I have passed this to our support team with your message, ' +
-    'and they will reply here soon. If you have your order number or a photo of the problem, please send it here.',
+    'Sorry for the trouble sir, thank you for telling us. I have passed this to our support team with your message, ' +
+    'they will reply here soon. If you have the order number or a photo of the problem, please send it here.',
 
   unknown: () =>
-    'Sorry, I did not catch that. Reply 1 to track an order, 2 for orders and products, ' +
-    '3 for bulk or corporate enquiries, or 4 to talk to our team.',
+    'Sorry sir, I did not get that. Please tell me if you want order status, a product, a bulk order, or to talk to our team.',
 
   optOut: () =>
     'You are unsubscribed from offers and updates. You will still get replies about your orders. Send START any time to rejoin.',

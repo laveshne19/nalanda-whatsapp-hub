@@ -101,10 +101,10 @@ function summary(meta) {
 }
 
 const OPENERS = {
-  picture: 'Hello, thank you for reaching out to Nalanda Enterprises. Thanks for sharing the product picture. ',
-  voice: 'Hello, thank you for messaging Nalanda Enterprises. Sorry, I cannot listen to voice messages here. ',
-  document: 'Hello, thank you for messaging Nalanda Enterprises. I have received your file. ',
-  text: 'Hello, thank you for messaging Nalanda Enterprises. ',
+  picture: 'Hello sir, thanks for contacting Nalanda Enterprises. Received your product picture. ',
+  voice: 'Hello sir, thanks for contacting Nalanda Enterprises. I am not able to play voice messages here, please type it. ',
+  document: 'Hello sir, thanks for contacting Nalanda Enterprises. Received your file. ',
+  text: 'Hello sir, thanks for contacting Nalanda Enterprises. ',
 };
 
 function nextAsks(meta) {
@@ -163,9 +163,9 @@ function finish(meta, lead = '') {
   const big = (meta.have.qty || 0) >= BIG_ORDER;
   const text =
     (lead || '') +
-    'Thank you, that gives me a clear idea. ' +
-    'I will pass this to our team now so they can check the best price and delivery time for you, and they will reply here shortly.' +
-    (big ? ' Since this is a bigger quantity, someone from our team will also call you.' : '');
+    'Okay sir, noted. ' +
+    'I am sharing this with our team, they will check the best price and delivery time and reply here shortly.' +
+    (big ? ' Since this is a bigger quantity, our team will also call you.' : '');
   return { text, meta, done: true, big, summary: summary(meta) };
 }
 

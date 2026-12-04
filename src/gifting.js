@@ -88,6 +88,12 @@ const AUDIENCES = [
 
 const BRANDS = /\b(boat|portronics|samsung|philips|borosil|prestige|havells|bajaj|usha|lifelong|cello|bonjour|larah|hydra|kraft|whirlpool|haier|ifb|skyline|crompton|belkin|milton|tupperware|noise|fire-?boltt|oneplus|realme|xiaomi|jbl|sony|lg|apple|dell|lenovo|vega|safari|american\s+tourister|wildcraft|model|series|sku)\b/i;
 
+const HINGLISH = /[\u0900-\u097F]|\b(chahiye|chaiye|chahie|kitna|kitne|kya|hai|hain|bhej|bhejo|batao|bataiye|bata|dijiye|dijiyega|kijiye|aap|aapka|aapke|mujhe|humein|hume|abhi|nahi|nahin|haan|karna|karo|kar|bhai|ji|lena|dena|rate|kab|kahan|kaise|wala|wali)\b/i;
+const isHinglish = (t) => {
+  const m = String(t || '').match(new RegExp(HINGLISH.source, 'gi')) || [];
+  return /[\u0900-\u097F]/.test(String(t || '')) || m.filter((w) => !/^(rate|ji|kar|bata)$/i.test(w)).length >= 1;
+};
+
 const num = (s) => Number(String(s).replace(/,/g, ''));
 function scale(n, suffix) {
   const s = String(suffix || '').toLowerCase();
@@ -254,33 +260,33 @@ function parse(text, asking) {
 // ---- answers to the questions people ask, taken from what the website says ----
 const KB = [
   ['wholesale', /\b(wholesale|bulk|dealer|distributor|reseller|resale|trade\s+price)\b/i,
-    () => 'Yes, we supply in bulk and wholesale across India. Tell me the products and how many units, and our team will share the best price with you.'],
+    () => 'Yes sir, we supply in bulk and wholesale all over India. Please tell me the product and how many pieces, our team will send you the best rate.'],
   ['moq', /\b(moq|minimum\s+(order|quantity|qty)|min\.?\s*qty|kitne\s+se\s+start)\b/i,
-    () => 'Most corporate gifting orders start from 25 to 50 units. The exact minimum depends on the product and brand, and our team will confirm it for what you need.'],
+    () => 'Sir, most gifting orders start from 25 to 50 pieces. The exact minimum depends on the product and brand, our team will confirm it for you.'],
   ['gst', /\b(gst|invoice|bill|tax)\b/i,
-    () => 'Yes, every order comes with a GST invoice from Nalanda Enterprises in your company name. We will need your company name and GSTIN when the order is confirmed.'],
+    () => 'Yes sir, GST invoice is given with every order, in your company name. Please share your company name and GSTIN when you confirm the order.'],
   ['brand', /\b(logo|brand(ed|ing)?|print(ing|ed)?|engrav\w+|custom\w*|personali[sz]ed|packag\w+|gift\s?box)\b.*\?|\b(can|do)\s+you\b.*\b(logo|custom\w*|print\w*|brand\w*)\b/i,
-    () => 'We can discuss branding and customisation. What is possible depends on the product, so our team confirms the options, cost and time when they send the quote.'],
+    () => 'Sir, our team will confirm that along with the quote, it depends on the product.'],
   ['delivery', /\b(deliver(y|ed)?|dispatch|ship(ping|ped)?|lead\s+time|how\s+(soon|long)|kitne\s+din|time\s+lagega|all\s+india|pan\s+india)\b/i,
-    () => 'We deliver across India from our Chandigarh base. The delivery time depends on the product, the quantity and the season, so our team confirms it with the quote.'],
+    () => 'We deliver all over India from Chandigarh sir. Time depends on the product, quantity and season, our team will confirm it along with the quote.'],
   ['price', /\b(price|prices|rate|rates|cost|pricing|how\s+much|kitne\s+ka|discount|best\s+price|quotation|quote)\b/i,
-    () => 'Bulk prices depend on the product and the quantity, so I will not guess a number here. Once I know the items, quantity and your budget, our team shares dealer pricing with you right here.'],
+    () => 'Bulk rate depends on the product and quantity sir. Once you share the items, quantity and budget, our team will send the rate here only.'],
   ['catalog', /\b(catalog(ue)?|website|brochure|pdf|link|options|ideas|models)\b/i,
-    () => 'You can browse everything at corporategiftingindia.co by brand, category or budget. If you tell me what you have in mind, I will have our team send the best options for your budget.'],
+    () => 'You can see everything on corporategiftingindia.co sir, brand wise, category wise or budget wise. Tell me what you need and our team will send the best options as per your budget.'],
   ['brands', /\b(brands?|authori[sz]ed|genuine|original|warranty)\b/i,
-    () => 'We are an authorised partner for 61 brands, including boAt, Portronics, Samsung, Philips, Borosil, Prestige, Havells, Bajaj and Usha, so the products are genuine with the brand warranty.'],
+    () => 'We are authorised partner for 61 brands sir, like boAt, Portronics, Samsung, Philips, Borosil, Prestige, Havells, Bajaj and Usha. All products are genuine with brand warranty.'],
   ['giftcard', /\b(gift\s?cards?|e-?gift|vouchers?|amazon|flipkart|myntra)\b/i,
-    () => 'Yes, we also have e-gift cards from more than 20 brands such as Flipkart, Amazon and Myntra. They work well as an add-on with a physical gift.'],
+    () => 'Yes sir, we also have e-gift cards of 20+ brands like Flipkart, Amazon and Myntra. You can add them along with a physical gift.'],
   ['sample', /\b(samples?|demo|trial)\b/i,
-    () => 'I will ask our team about a sample for your product and let you know.'],
+    () => 'I will check with our team about a sample for this product and let you know sir.'],
   ['payment', /\b(payment|advance|credit|terms|upi|cheque|neft)\b/i,
-    () => 'Our team confirms the payment terms along with the quotation.'],
+    () => 'Payment terms will be confirmed by our team along with the quotation sir.'],
   ['location', /\b(location|address|pin|map|kahan|kidhar|shop\s+(ka|kahan)|where\s+(are|is)|office)\b/i,
-    () => 'We are at SCF-4, Sector 19D, Chandigarh. I will ask our team to send you the location pin here.'],
+    () => 'We are at SCF-4, Sector 19D, Chandigarh sir. Our team will send you the location pin here.'],
   ['who', /\b(who\s+are\s+you|located|about\s+(you|your\s+company))\b/i,
-    () => 'We are Nalanda Enterprises, an authorised corporate gifting partner based in Sector 19D, Chandigarh, with 12 years of bulk gifting across India.'],
+    () => 'This is Nalanda Enterprises sir, Sector 19D, Chandigarh. We are doing bulk gifting supply all over India for the last 12 years.'],
   ['call', /\b(call\s+me|phone\s+call|talk\s+to|speak\s+to|callback|call\s+back)\b/i,
-    () => 'Of course, I will ask our gifting team to call you. Calls are between 11 AM and 7 PM, Monday to Saturday.'],
+    () => 'Sure sir, our team will call you. Calling time is 11 AM to 7 PM, Monday to Saturday.'],
 ];
 
 function answerFor(text) {
@@ -292,22 +298,30 @@ function answerFor(text) {
 
 // ---- what we still need and how we ask ----
 const ASKS = {
-  what: ['Which products are you looking for? A category like earbuds, bottles, bags, dinner sets or home appliances is fine.',
-    'Which products do you need? It can be one product or a few, or just a category.'],
+  what: ['Which products are you looking for sir? Category is also fine, like earbuds, bottles, bags, dinner sets or home appliances.',
+    'Which product do you need sir? It can be one or a few, or just the category.'],
   qty: (meta) => {
     const open = (meta.have.items || []).filter((i) => !i.qty);
-    if (open.length >= 2) return `How many pieces of each do you need? For example ${open.slice(0, 2).map((i) => `${PLURAL[i.product] || i.product} 100`).join(' and ')}.`;
-    if (open.length === 1) return `How many ${PLURAL[open[0].product] || open[0].product} do you need?`;
-    return 'How many pieces do you need in total?';
+    const hi = meta.lang === 'hi';
+    if (open.length >= 2) return hi ? `Har ek ke kitne pieces chahiye? Jaise ${open.slice(0, 2).map((i) => `${PLURAL[i.product] || i.product} 100`).join(' aur ')}.` : `How many pieces of each do you need? Like ${open.slice(0, 2).map((i) => `${PLURAL[i.product] || i.product} 100`).join(' and ')}.`;
+    if (open.length === 1) return hi ? `${PLURAL[open[0].product] || open[0].product} kitne chahiye?` : `How many ${PLURAL[open[0].product] || open[0].product} do you need?`;
+    return hi ? 'Total kitne pieces chahiye?' : 'How many pieces do you need in total?';
   },
-  budget: ['What budget per piece are you comfortable with? A rough range is fine.',
-    'Roughly what budget per gift do you have in mind?'],
-  who: ['Is this for employees, clients or dealers, and is there an occasion like Diwali or a joining kit?',
-    'Who are the gifts for, and what is the occasion?'],
-  cityDate: ['Which city should we deliver to, and by when do you need them?',
-    'Where should the gifts be delivered, and by what date?'],
-  exact: ['Do you have a particular brand or model in mind, or should we suggest options within your budget?',
-    'Is there a specific brand or model you want, or shall we suggest what fits your budget?'],
+  budget: ['What budget per piece are you thinking of sir? Rough range is fine.',
+    'Roughly what budget per piece sir?'],
+  who: ['Is it for employees, clients or dealers sir? Any occasion like Diwali or joining kit?',
+    'Who are the gifts for sir, and for which occasion?'],
+  cityDate: ['Which city should we deliver to sir, and by what date do you need it?',
+    'Where should we deliver sir, and by which date?'],
+  exact: ['Any particular brand or model in mind, or should we suggest as per your budget?',
+    'Is there any specific brand or model you want sir, or shall we suggest as per your budget?'],
+};
+const ASKS_HI = {
+  what: ['Aapko kaunse products chahiye sir? Category bata dijiye bhi chalega, jaise earbuds, bottles, bags, dinner set ya home appliances.'],
+  budget: ['Per piece budget kitna rakha hai sir? Rough range bata dijiye.'],
+  who: ['Ye employees, clients ya dealers ke liye hai sir? Koi occasion hai, jaise Diwali?'],
+  cityDate: ['Delivery kis city mein karni hai sir, aur kab tak chahiye?'],
+  exact: ['Koi particular brand ya model dekha hai, ya aapke budget ke hisaab se hum suggest karein?'],
 };
 
 function nextAsks(meta) {
@@ -323,7 +337,7 @@ function nextAsks(meta) {
   return order.filter((k) => asked(k) < (k === 'exact' ? 1 : 2));
 }
 
-const pickAsk = (meta, k) => (typeof ASKS[k] === 'function' ? ASKS[k](meta) : v(`${meta.seed}|${k}|${(meta.asked || []).length}`, ASKS[k]));
+const pickAsk = (meta, k) => (typeof ASKS[k] === 'function' ? ASKS[k](meta) : v(`${meta.seed}|${k}|${(meta.asked || []).length}`, meta.lang === 'hi' && ASKS_HI[k] ? ASKS_HI[k] : ASKS[k]));
 const lower1 = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
 function plural(n, w) { return `${n} ${w}${n === 1 ? '' : 's'}`; }
@@ -372,18 +386,24 @@ function acknowledge(got, meta) {
   else if (got.city) tail.push(`delivery to ${got.city}`);
   else if (got.date) tail.push(`needed ${got.date}`);
   if (!head && !tail.length) return '';
-  const lead = head ? `Got it, ${head}` : 'Noted';
+  const lead = head ? `${meta.lang === 'hi' ? 'Theek hai sir' : 'Okay sir'}, ${head}` : 'Noted sir';
   return `${lead}${tail.length ? ', ' + tail.join(', ') : ''}. `;
 }
 
 const OPENERS = {
   text: [
-    'Hello, thank you for contacting Nalanda Enterprises for corporate gifting. ',
-    'Hi, thanks for reaching out to our corporate gifting team at Nalanda Enterprises. ',
+    'Hello sir, thanks for contacting Nalanda Enterprises. ',
+    'Hi sir, welcome to Nalanda Enterprises. ',
   ],
-  picture: ['Hello, thank you for contacting Nalanda Enterprises for corporate gifting. Thanks for sharing the picture. '],
-  voice: ['Hello, thank you for contacting Nalanda Enterprises for corporate gifting. Sorry, I cannot listen to voice messages here. '],
-  document: ['Hello, thank you for contacting Nalanda Enterprises for corporate gifting. I have received your file. '],
+  picture: ['Hello sir, thanks for contacting Nalanda Enterprises. Received your picture. '],
+  voice: ['Hello sir, thanks for contacting Nalanda Enterprises. I am not able to play voice messages here, please type it. '],
+  document: ['Hello sir, thanks for contacting Nalanda Enterprises. Received your file. '],
+};
+const OPENERS_HI = {
+  text: ['Namaste sir, Nalanda Enterprises mein aapka swagat hai. ', 'Hello sir, Nalanda Enterprises se baat ho rahi hai. '],
+  picture: ['Namaste sir, Nalanda Enterprises mein aapka swagat hai. Aapki picture mil gayi. '],
+  voice: ['Namaste sir, Nalanda Enterprises mein aapka swagat hai. Yahan voice message sun nahi sakte, please type kar dijiye. '],
+  document: ['Namaste sir, Nalanda Enterprises mein aapka swagat hai. Aapki file mil gayi. '],
 };
 
 function mergeInto(meta, got) {
@@ -410,11 +430,12 @@ function mergeInto(meta, got) {
 
 function finish(meta, lead = '') {
   const big = totalQty(meta.have) >= BIG_ORDER;
+  const hi = meta.lang === 'hi';
   const text =
     (lead || '') +
-    'Thank you, that gives me a clear picture. ' +
-    'I am passing this to our gifting team now so they can put together options and pricing for you, and they will reply here shortly.' +
-    (big ? ' Since this is a larger order, someone from our team will also call you between 11 AM and 7 PM, Monday to Saturday.' : '');
+    (hi
+      ? 'Theek hai sir, note kar liya. Ye details hamari team ko bhej di hain, wo aapko yahin best options aur rate bhej dengi.' + (big ? ' Hamari team aapko 11 AM se 7 PM ke beech, Monday se Saturday call bhi karegi.' : '')
+      : 'Okay sir, noted. I am sharing this with our team, they will send you the best options and rates here shortly.' + (big ? ' Our team will also call you between 11 AM and 7 PM, Monday to Saturday.' : ''));
   return { text, meta, done: true, big, summary: summary(meta) };
 }
 
@@ -426,42 +447,45 @@ function totalQty(h) {
 function composeAsk(meta, asks) {
   const pick = asks.slice(0, 2);
   meta.asked.push(...pick);
-  if (pick.length === 2 && pick[0] === 'what' && pick[1] === 'qty') return 'Which products are you looking for, and roughly how many pieces do you need?';
+  if (pick.length === 2 && pick[0] === 'what' && pick[1] === 'qty') return meta.lang === 'hi' ? 'Aapko kaunse products chahiye sir, aur lagbhag kitne pieces?' : 'Which products are you looking for sir, and roughly how many pieces do you need?';
   if (pick.length === 2 && pick[0] === 'qty' && pick[1] === 'budget') {
     const open = (meta.have.items || []).filter((i) => !i.qty);
-    return open.length >= 2 ? `${pickAsk(meta, 'qty')} And what budget per piece are you thinking of?` : 'How many pieces do you need, and what budget per piece are you thinking of?';
+    return open.length >= 2 ? `${pickAsk(meta, 'qty')} ${meta.lang === 'hi' ? 'Aur per piece budget kitna rakha hai?' : 'And what budget per piece are you thinking of?'}` : meta.lang === 'hi' ? 'Kitne pieces chahiye aur per piece budget kitna rakha hai sir?' : 'How many pieces do you need and what budget per piece are you thinking of sir?';
   }
-  if (pick.length === 2) return `${pickAsk(meta, pick[0])} And ${lower1(pickAsk(meta, pick[1]))}`;
+  if (pick.length === 2) return `${pickAsk(meta, pick[0])} ${meta.lang === 'hi' ? 'Aur ' : 'And '}${lower1(pickAsk(meta, pick[1]))}`;
   return pickAsk(meta, pick[0]);
 }
 
 /** Start the chat. Returns { text, meta, done }. */
 function start(body, source, seed = '') {
   const meta = { source: source || 'text', have: {}, asked: [], turns: 0, pics: 1, seed, first: String(body || '').slice(0, 200), module: 'gifting' };
+  meta.lang = isHinglish(body) ? 'hi' : 'en';
   const got = parse(body, null);
   mergeInto(meta, got);
   const ans = answerFor(body);
   if (ans && ans.key === 'location') meta.have.locationAsked = true;
-  let text = v(seed, OPENERS[meta.source] || OPENERS.text);
+  const OP = meta.lang === 'hi' ? OPENERS_HI : OPENERS;
+  let text = v(seed, OP[meta.source] || OP.text);
   if (meta.source === 'voice') {
     meta.asked.push('what', 'qty');
-    return { text: text + 'Could you type what gifts you are looking for, how many pieces and your rough budget? Then I can help you quickly.', meta, done: false };
+    return { text: text + (meta.lang === 'hi' ? 'Aap likh kar bata dijiye kaunsa product chahiye, kitne pieces aur budget kitna hai.' : 'Please type which gifts you are looking for, how many pieces and your rough budget.'), meta, done: false };
   }
   if (meta.source === 'document') {
     meta.asked.push('what');
-    return { text: text + 'Could you tell me in a line which gifts you need and how many pieces?', meta, done: false };
+    return { text: text + (meta.lang === 'hi' ? 'Ek line mein bata dijiye kaunsa product aur kitne pieces chahiye.' : 'Please tell me in one line which product you need and how many pieces.'), meta, done: false };
   }
   if (ans) text += ans.text + ' ';
   text += acknowledge(got, meta);
   const asks = nextAsks(meta);
   if (!asks.length) return finish(meta, text);
-  text += (meta.source === 'picture' ? 'So I can help you properly, ' + lower1(composeAsk(meta, asks)) : composeAsk(meta, asks));
+  text += (meta.source === 'picture' && meta.lang !== 'hi' ? 'So that I can help you properly, ' + lower1(composeAsk(meta, asks)) : composeAsk(meta, asks));
   return { text, meta, done: false };
 }
 
 /** Take the customer's next message. Returns { text, meta, done }. */
 function step(meta, body) {
   meta.turns = (meta.turns || 0) + 1;
+  if (isHinglish(body)) meta.lang = 'hi';
   const asked = meta.asked || [];
   // We often ask two things at once. A short answer belongs to the first one that is still open.
   const h0 = meta.have;
@@ -481,15 +505,18 @@ function step(meta, body) {
   const asks = nextAsks(meta);
   const heard = Object.keys(got).length > 0;
   if (asks.length === 0 || asked.length >= MAX_ASKS || meta.turns >= MAX_TURNS) return finish(meta, (ans ? ans.text + ' ' : '') + ack);
-  const lead = (ans ? ans.text + ' ' : '') + (ack || (!heard && !ans ? (meta.turns % 2 ? 'Sorry, I did not catch that. ' : 'Sorry, could you say that once more? ') : ''));
+  const lead = (ans ? ans.text + ' ' : '') + (ack || (!heard && !ans ? (meta.lang === 'hi' ? 'Sorry sir, samajh nahi aaya. ' : meta.turns % 2 ? 'Sorry sir, I did not get that. ' : 'Sorry sir, please say that once more. ') : ''));
   return { text: lead + composeAsk(meta, asks), meta, done: false };
 }
 
 /** A plain hello with nothing in it yet. */
-function greeting(seed) {
+function greeting(seed, text = '') {
+  if (isHinglish(text)) {
+    return v(seed, ['Namaste sir, Nalanda Enterprises mein aapka swagat hai. Aapko kaunsa product chahiye aur kitne pieces?']);
+  }
   return v(seed, [
-    'Hi, thanks for messaging Nalanda Enterprises. Which products are you looking for, and roughly how many pieces do you need?',
-    'Hello, welcome to Nalanda Enterprises. Tell me the product you need and the quantity, and I will help from there.',
+    'Hello sir, welcome to Nalanda Enterprises. Which products are you looking for and how many pieces do you need?',
+    'Hi sir, thanks for messaging Nalanda Enterprises. Please tell me the product and quantity, I will help you.',
   ]);
 }
 

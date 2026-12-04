@@ -13,9 +13,9 @@ test('alerts are recognised, other messages are not', () => {
 
 test('instructions become polite questions, written replies are only tidied', () => {
   assert.equal(relay.compose('Please reply to share your requrment in samsung and ask is it for export and how much units').text,
-    'Thank you for getting in touch. Could you please share your requirement for samsung? Is it for export? How many units do you need?');
+    'Hello sir. Could you please share your requirement for samsung? Is it for export? How many units do you need?');
   assert.equal(relay.compose('Sure the call timings are 11-7 pm will call in a while').text, 'Sure, our call timings are 11 AM to 7 PM, we will call in a while.');
-  assert.equal(relay.compose('ask his budget and delivery city').text, 'Thank you for getting in touch. What is your budget? What is your delivery city?');
+  assert.equal(relay.compose('ask his budget and delivery city').text, 'Hello sir. What is your budget? What is your delivery city?');
   assert.ok(relay.compose('send').unclear);
 });
 

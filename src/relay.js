@@ -70,7 +70,7 @@ function compose(input) {
   else if (tell && ask) out.unshift(endMark(cap(tell[1])));
 
   if (!out.length) return { unclear: true };
-  return { text: `Thank you for getting in touch. ${out.join(' ')}` };
+  return { text: `Hello sir. ${out.join(' ')}` };
 }
 
 module.exports = { parseAlert, compose };

@@ -153,7 +153,7 @@ async function handleEvent(payload, deps) {
   }
 
   if (deps.channel === 'gifting') {
-    if (intent === 'menu') return reply(deps, chatId, gifting.greeting(chatId), intent, now);
+    if (intent === 'menu') return reply(deps, chatId, gifting.greeting(chatId, body), intent, now);
     const asksGift =
       ['order', 'need', 'bulk'].includes(intent) ||
       (intent === 'invoice' && !orderNumber) ||

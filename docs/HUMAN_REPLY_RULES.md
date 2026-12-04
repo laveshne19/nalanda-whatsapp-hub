@@ -11,3 +11,9 @@ Why: the WhatsApp numbers are linked through an unofficial connection, so WhatsA
 7. Keep the per chat reply limit, stop on STOP, and stay silent when unsure.
 8. Say "our team" or "Nalanda Enterprises". Do not invent a person's name.
 9. When wording changes, run `npm run templates` and keep the tests passing.
+
+## Indian voice (added 4 Dec 2026)
+- Customers are Indian shop owners and buyers. Write the way a shop owner here writes on WhatsApp: "sir", "please tell me", "okay sir, noted", "our team will call you". No British phrases or stiff formal English ("thank you for contacting us regarding", "I shall", "kindly be informed").
+- A customer who writes in Hindi or Hinglish gets Hinglish back ("Theek hai sir, 100 earbuds. Per piece budget kitna rakha hai?"). Everyone else gets simple Indian English. Prices as ₹1,50,000 style, times as 11 AM to 7 PM.
+- Never sound like a script: no "I have noted your requirement and will revert", no "as an AI". Short, warm, direct, one or two questions at a time.
+- Swipe replies typed by the team are tidied only lightly and keep the team's own words.
