@@ -49,6 +49,8 @@ function fromEnv(env = process.env) {
     })(),
     // The team inbox web app (/app). Off unless a code of at least 10 characters is set.
     app: (env.APP_CODE || '').trim().length >= 10 ? { code: env.APP_CODE.trim() } : null,
+    // Optional: describes pictures that have no words (product photos, damage). Needs an Anthropic API key.
+    vision: (env.ANTHROPIC_API_KEY || '').trim() ? { key: env.ANTHROPIC_API_KEY.trim(), model: (env.VISION_MODEL || 'claude-sonnet-5-5').trim() } : null,
     humanDelay: (env.HUMAN_DELAY || 'true').trim().toLowerCase() !== 'false',
     wholesaleContact: (env.WHOLESALE_CONTACT || '').trim() || null,
     reportHourIst: Number(env.REPORT_HOUR_IST || 20),

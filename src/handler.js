@@ -1,4 +1,5 @@
 'use strict';
+const { readMedia } = require('./readmedia');
 const { classify, extractOrderNumber } = require('./intents');
 const { T, orderStatus, staffNote, leadNew, leadAlert } = require('./templates');
 const { lookupOrder, findRecentOrderByPhone, phoneKey } = require('./shopify');
@@ -109,6 +110,15 @@ async function handleEvent(payload, deps) {
 
   const textual = !data.type || data.type === 'chat' || data.type === 'text';
   if (!textual && !body) {
+    // pictures, voice notes and documents: read what is in them first, then carry on as if the customer had typed it
+    const seen = await readIncoming(deps, chatId, data);
+    if (seen.text) {
+      const openP = state.peekPending(chatId, now);
+      const kindP = /^(document)$/.test(data.type || '') ? 'document' : 'picture';
+      const label = seen.kind === 'photo' ? `(photo: ${seen.text})` : seen.text;
+      if (openP && openP.kind === 'qualify') return continuePending({ deps, pending: openP, chatId, phone, body: seen.text, intent: 'qualify', now });
+      if (!openP) return startQualify({ deps, chatId, phone, body: seen.text, source: kindP, now, note: `Customer sent a ${kindP}, it says: ${label.slice(0, 200)}`, shown: label });
+    }
     // pictures, voice notes and documents: ask what they need in a human way, once
     const open = state.peekPending(chatId, now);
     if (open && open.kind === 'qualify') {
@@ -248,13 +258,33 @@ async function relayReply(data, body, deps, ownerChat, now) {
   return { action: 'relayed' };
 }
 
+
+/** Read a picture or file the customer sent (OCR, PDF text, Excel rows, optional photo description). Never throws. */
+async function readIncoming(deps, chatId, data) {
+  try {
+    if (!deps.openwa || !deps.openwa.media || !data.id) return { text: '', kind: '' };
+    if (!/^(image|document|sticker)$/.test(data.type || '')) return { text: '', kind: '' };
+    const buf = await deps.openwa.media(chatId, data.id);
+    if (!buf) return { text: '', kind: '' };
+    const vision = deps.config && deps.config.vision;
+    return await (deps.readMedia || readMedia)(buf, { type: data.type, mimetype: data.mimetype || data.mimeType, filename: data.filename }, { vision, fetchImpl: deps.fetchImpl });
+  } catch (e) {
+    if (deps.log) deps.log(`[media] could not read: ${e.message}`);
+    return { text: '', kind: '' };
+  }
+}
+
 /** While a person is on a lead, anything more the customer writes is passed on to the staff chat (a few times only). */
 async function forwardFollowUp(deps, chatId, phone, body, data, now) {
   const { state, config } = deps;
   const f = state.data.followUp && state.data.followUp[chatId];
   if (!f || f.until < now || f.n >= 6 || !config.staffChat) return;
   const textual = !data.type || data.type === 'chat' || data.type === 'text';
-  const text = textual ? body : `(${data.type || 'file'} sent)`;
+  let text = textual ? body : `(${data.type || 'file'} sent)`;
+  if (!textual && !body) {
+    const seen = await readIncoming(deps, chatId, data);
+    if (seen.text) text = `(${data.type || 'file'} sent, ${seen.kind === 'photo' ? 'looks like' : 'it says'}: ${seen.text.replace(/\s+/g, ' ').slice(0, 300)})`;
+  }
   if (!String(text).trim()) return;
   f.n += 1;
   state._save();
@@ -350,13 +380,13 @@ async function isKnownContact(deps, chatId, now) {
 
 // ---------------------------------------------------------------- finding out what the customer needs
 
-async function startQualify({ deps, chatId, phone, body, source, now, note }) {
+async function startQualify({ deps, chatId, phone, body, source, now, note, shown }) {
   const r = chatModule(deps).start(body, source, chatId);
   if (r.done) {
     deps.state.bump('qualified', now);
     return reply(deps, chatId, r.text, 'qualified', now, {
       startHandoff: true,
-      staffText: staffNote(deps.channel === 'gifting' ? (r.big ? 'Corporate gifting lead (25+ pieces, call them)' : 'Corporate gifting lead') : 'Customer requirement', `+${phone || 'unknown'}`, `${r.summary}\nFirst message: ${body || '(picture or file)'}`),
+      staffText: staffNote(deps.channel === 'gifting' ? (r.big ? 'Corporate gifting lead (25+ pieces, call them)' : 'Corporate gifting lead') : 'Customer requirement', `+${phone || 'unknown'}`, `${r.summary}\nFirst message: ${shown || body || '(picture or file)'}`),
     });
   }
   deps.state.setPending(chatId, 'qualify', 24 * HOUR, now, r.meta);
