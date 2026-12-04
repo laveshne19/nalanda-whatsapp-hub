@@ -101,6 +101,7 @@ const HEADCOUNT = /^\s*(employees?|people|persons?|staff|members?|clients?|deale
 const MONEYISH = /^\s*(rs\.?|rupees|inr|₹|\/-|k\b|thousand|lakh|lac|per\s)/i;
 
 const PLURAL = Object.fromEntries(PRODUCTS.map((p) => [p[0], p[1]]));
+const PHONE_MODEL = /\b((?:samsung|galaxy|oneplus|realme|redmi|vivo|oppo|iphone|poco|moto|motorola|nokia|xiaomi|lava|itel|tecno|infinix|honor|google\s+pixel)\s*[a-z]{0,3}\s*\d{1,3}[a-z]*(?:\s*(?:5g|4g|pro\+?|plus|ultra|max|lite|fe))?)\b/gi;
 function productsIn(text) {
   const out = [];
   for (const [label, , rx] of PRODUCTS) if (rx.test(text)) out.push(label);
@@ -114,19 +115,21 @@ function parseItems(text) {
   for (const raw of pieces) {
     const seg = raw.trim();
     if (!seg) continue;
-    const labels = productsIn(seg);
+    const models = [...seg.matchAll(PHONE_MODEL)].map((m) => m[1].replace(/\s+/g, ' ').trim());
+    const labels = models.length ? models : productsIn(seg);
     if (!labels.length) continue;
     let qty = null;
-    const re = /(\d[\d,]*)\s*(k\b)?/gi;
+    const qtySeg = seg.replace(PHONE_MODEL, ' ');
+    const re = /(?<![A-Za-z])(\d[\d,]*)\s*(k\b)?/gi;
     let m;
-    while ((m = re.exec(seg))) {
-      const after = seg.slice(m.index + m[0].length);
-      const before = seg.slice(Math.max(0, m.index - 12), m.index);
+    while ((m = re.exec(qtySeg))) {
+      const after = qtySeg.slice(m.index + m[0].length);
+      const before = qtySeg.slice(Math.max(0, m.index - 12), m.index);
       if (HEADCOUNT.test(after) || MONEYISH.test(after) || /(₹|rs\.?|inr|budget|under|upto|up to|above|below)\s*$/i.test(before)) continue;
       const v = scale(num(m[1]), m[2]);
       if (v >= 1 && v <= 100000 && !/^(19|20)\d\d$/.test(m[1])) { qty = v; break; }
     }
-    for (const label of labels.slice(0, 1)) {
+    for (const label of (models.length ? labels : labels.slice(0, 1))) {
       const have = items.find((i) => i.product === label);
       if (have) { if (qty && !have.qty) have.qty = qty; } else items.push({ product: label, qty });
     }
@@ -194,6 +197,7 @@ function parse(text, asking) {
     const v = num(head[1]);
     if (v >= 1 && v <= 100000) out.headcount = v;
   }
+  if (/\b(each|every|per)\s+(model|item|product|variant)\b|\bof\s+each\b/i.test(t)) out.each = true;
   const generalQty = t.match(/\b(\d[\d,]*)\s*(?:pcs?|pieces?|nos\.?|units?|sets?|gifts?)\b/i) || t.match(/\b(?:qty|quantity|total|need|require|want)\D{0,12}(\d[\d,]*)\b/i);
   if (generalQty) {
     const v = num(generalQty[1]);
@@ -249,6 +253,8 @@ function parse(text, asking) {
 
 // ---- answers to the questions people ask, taken from what the website says ----
 const KB = [
+  ['wholesale', /\b(wholesale|bulk|dealer|distributor|reseller|resale|trade\s+price)\b/i,
+    () => 'Yes, we supply in bulk and wholesale across India. Tell me the products and how many units, and our team will share the best price with you.'],
   ['moq', /\b(moq|minimum\s+(order|quantity|qty)|min\.?\s*qty|kitne\s+se\s+start)\b/i,
     () => 'Most corporate gifting orders start from 25 to 50 units. The exact minimum depends on the product and brand, and our team will confirm it for what you need.'],
   ['gst', /\b(gst|invoice|bill|tax)\b/i,
@@ -391,6 +397,11 @@ function mergeInto(meta, got) {
       }
     } else if (meta.have[k] === undefined) meta.have[k] = got[k];
   }
+  if (got.each && got.qty && (meta.have.items || []).length) {
+    for (const it of meta.have.items) if (!it.qty) it.qty = got.qty;
+    delete meta.have.qty;
+  }
+  delete meta.have.each;
   // one product, no quantity, but a headcount: they most likely want one per person, we confirm with the team
   const items = meta.have.items || [];
   if (items.length === 1 && !items[0].qty && (meta.have.qty || meta.have.headcount)) items[0].qty = meta.have.qty || meta.have.headcount;
@@ -470,7 +481,7 @@ function step(meta, body) {
   const asks = nextAsks(meta);
   const heard = Object.keys(got).length > 0;
   if (asks.length === 0 || asked.length >= MAX_ASKS || meta.turns >= MAX_TURNS) return finish(meta, (ans ? ans.text + ' ' : '') + ack);
-  const lead = (ans ? ans.text + ' ' : '') + (ack || (!heard && !ans ? 'Sorry, I did not catch that. ' : ''));
+  const lead = (ans ? ans.text + ' ' : '') + (ack || (!heard && !ans ? (meta.turns % 2 ? 'Sorry, I did not catch that. ' : 'Sorry, could you say that once more? ') : ''));
   return { text: lead + composeAsk(meta, asks), meta, done: false };
 }
 

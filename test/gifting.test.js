@@ -130,3 +130,15 @@ test('a plain request for the shop location is answered with the address and fla
   assert.match(r.text, /Sector 19D, Chandigarh/);
   assert.match(g.summary(r.meta), /location/);
 });
+
+test('phone models are separate items and "100 units for each model" applies to all of them', () => {
+  let r = g.start('Do you do wholesale', 'text', 'w');
+  assert.match(r.text, /bulk and wholesale/);
+  r = g.step(r.meta, 'Samsung A17 5g');
+  r = g.step(r.meta, 'Samsung A16 5g');
+  r = g.step(r.meta, '100unit for each model');
+  const items = r.meta.have.items;
+  assert.deepEqual(items.map((i) => i.qty), [100, 100]);
+  assert.match(g.summary(r.meta), /Samsung A17 5g/i);
+  assert.match(g.summary(r.meta), /Samsung A16 5g/i);
+});

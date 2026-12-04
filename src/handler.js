@@ -6,6 +6,7 @@ const leads = require('./leads');
 const qualify = require('./qualify');
 const gifting = require('./gifting');
 const { via } = require('./channels');
+const relay = require('./relay');
 const chatModule = (deps) => (deps.channel === 'gifting' ? gifting : qualify);
 const { buildInvoicePdf } = require('./invoice');
 const { buildReport, leadsText } = require('./report');
@@ -79,6 +80,12 @@ async function handleEvent(payload, deps) {
   state.bump('in', now);
   state.noteChat(chatId, now);
 
+  // The owner or team swipes to reply to a lead alert: what they type goes to that customer, from the number they wrote to.
+  if (isOwner(config, phone) && data.quotedMessage && data.quotedMessage.body) {
+    const out = await relayReply(data, body, deps, chatId, now);
+    if (out) return out;
+  }
+
   // The owner can ask the bot for numbers. Anything else the owner types is handled like a customer message.
   if (isOwner(config, phone)) {
     const out = await ownerCommand(body, deps, chatId, now);
@@ -91,7 +98,10 @@ async function handleEvent(payload, deps) {
   }
 
   // a person is already talking to this customer: stay out of it, whatever they send
-  if (state.handoffActive(chatId, now)) return { action: 'human_handling' };
+  if (state.handoffActive(chatId, now)) {
+    await forwardFollowUp(deps, chatId, phone, body, data, now);
+    return { action: 'human_handling' };
+  }
 
   // The gifting number is also the team's own number for suppliers, dealers and regular customers.
   // Only people who write to it for the first time are answered by the bot.
@@ -214,6 +224,43 @@ async function ownerCommand(body, deps, chatId, now) {
   if (text == null) return null;
   await sendDirect(deps, chatId, text);
   return { action: 'owner_command' };
+}
+
+/** The reply the owner typed under a lead alert goes to that customer. */
+async function relayReply(data, body, deps, ownerChat, now) {
+  const alert = relay.parseAlert(data.quotedMessage.body);
+  if (!alert) return null;
+  const made = relay.compose(body);
+  const client = alert.gifting && deps.giftingClient ? deps.giftingClient : deps.openwa;
+  if (made.unclear) {
+    await sendDirect(deps, ownerChat, `I could not turn that into a message for +${alert.phone}. Please swipe-reply to the same alert again and type the exact words you want me to send.`);
+    return { action: 'relay_unclear' };
+  }
+  try {
+    if (deps.humanize) await deps.humanize.beforeSend(made.text);
+    await client.sendText(`${alert.phone}@c.us`, made.text);
+  } catch (e) {
+    (deps.log || (() => {}))(`[relay] send failed for ${maskPhone(alert.phone)}: ${e.message}`);
+    await sendDirect(deps, ownerChat, `I could not send your reply to +${alert.phone} just now (${e.message}). Please try again in a minute.`);
+    return { action: 'relay_failed' };
+  }
+  deps.state.bump('relayed', now);
+  await sendDirect(deps, ownerChat, `Sent to +${alert.phone}${alert.gifting ? ' from the gifting number' : ''}: ${made.text}`);
+  return { action: 'relayed' };
+}
+
+/** While a person is on a lead, anything more the customer writes is passed on to the staff chat (a few times only). */
+async function forwardFollowUp(deps, chatId, phone, body, data, now) {
+  const { state, config } = deps;
+  const f = state.data.followUp && state.data.followUp[chatId];
+  if (!f || f.until < now || f.n >= 6 || !config.staffChat) return;
+  const textual = !data.type || data.type === 'chat' || data.type === 'text';
+  const text = textual ? body : `(${data.type || 'file'} sent)`;
+  if (!String(text).trim()) return;
+  f.n += 1;
+  state._save();
+  const who = phone || String(chatId).split('@')[0];
+  await notifyStaff(deps, `[Follow-up] from +${who}: ${String(text).slice(0, 400)}${via(deps)}`);
 }
 
 // ---------------------------------------------------------------- pending answers
@@ -584,6 +631,10 @@ async function reply(deps, chatId, text, intent, now, opts = {}) {
   }
   state.bump('replied', now);
   if (opts.startHandoff) state.startHandoff(chatId, config.limits.handoffHours * HOUR, now);
+  if (opts.startHandoff && opts.staffText) {
+    state.data.followUp = state.data.followUp || {};
+    state.data.followUp[chatId] = { until: now + 24 * HOUR, n: 0 };
+  }
   if (opts.handoff || opts.startHandoff) state.bump('handoff', now);
   if (opts.staffText) {
     await notifyStaff(deps, opts.staffText + (opts.noVia ? '' : via(deps)));

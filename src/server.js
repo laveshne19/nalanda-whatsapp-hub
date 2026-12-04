@@ -37,7 +37,7 @@ function readBody(req, limit) {
 
 /** Build the request handler. Exported so tests can run it on a throwaway port. */
 function createServer({ config, state, openwa, fetchImpl, log = console.log, cloud, giftingClient, humanize }) {
-  const deps = { config, state, openwa, fetchImpl, log, cloud, humanize: humanize !== undefined ? humanize : config.humanDelay ? createHumanizer() : null };
+  const deps = { config, state, openwa, fetchImpl, log, cloud, giftingClient, humanize: humanize !== undefined ? humanize : config.humanDelay ? createHumanizer() : null };
 
   return http.createServer(async (req, res) => {
     const send = (code, text) => {
@@ -213,7 +213,7 @@ if (require.main === module) {
 
   // Once a minute: send the daily report when due, and make sure unanswered leads reach a person.
   const payClient = config.payOpenwa ? createClient(config.payOpenwa) : null;
-  const deps = { config, state, openwa, payClient, log, humanize };
+  const deps = { config, state, openwa, payClient, log, humanize, giftingClient };
   const giftingDeps = giftingClient ? { ...deps, channel: 'gifting', openwa: cloudCh.facade({ cloud: giftingClient, openwa, config }) } : null;
   const tick = () => {
     maybeSendDailyReport(deps).catch((e) => log(`[report] ${e.message}`));
