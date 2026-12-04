@@ -5,11 +5,62 @@
 const crypto = require('node:crypto');
 const sharp = require('sharp');
 const { INDEX, MANIFEST, SW, ICON_SVG } = require('./app-ui');
+const directory = require('./directory');
 
 const HOUR = 3600 * 1000;
 const DAYS = 30;
 const attempts = new Map();
 const iconCache = new Map();
+const contactCache = new Map(); // line|chat -> { number, push, mine, at }
+const dpCache = new Map(); // line|chat -> { buf, type, at } or { none: true, at }
+const CONTACT_TTL = 12 * HOUR;
+const DP_TTL = 6 * HOUR;
+
+const phoneLike = (s) => /^\+?[\d\s()-]{6,}$/.test(String(s || ''));
+function prettyPhone(n) {
+  const d = String(n || '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) return `+91 ${d.slice(2, 7)} ${d.slice(7)}`;
+  return d ? `+${d}` : '';
+}
+const inr = (n) => '\u20B9' + Math.round(n).toLocaleString('en-IN');
+
+/** Real number, saved name and WhatsApp name of a chat. Remembered for 12 hours. */
+async function resolveContact(client, line, chat) {
+  const k = `${line}|${chat}`;
+  const hit = contactCache.get(k);
+  if (hit && Date.now() - hit.at < CONTACT_TTL) return hit;
+  let info = { number: /@c\.us$/.test(chat) ? chat.split('@')[0] : '', push: '', mine: false, at: Date.now() };
+  try {
+    const c = client.contact ? await client.contact(chat) : null;
+    if (c) info = { number: c.number || (c.id || '').split('@')[0] || info.number, push: c.pushName || '', mine: Boolean(c.isMyContact), at: Date.now() };
+  } catch { /* keep what we know */ }
+  contactCache.set(k, info);
+  return info;
+}
+
+/** Everything the screen shows for one chat: best name, a short line under it, and whether we know them. */
+function describe(state, chat, info) {
+  const group = /@g\.us$/.test(chat.id);
+  const dir = group ? null : directory.lookup(state, info.number || chat.id.split('@')[0]);
+  const saved = chat.name && !phoneLike(chat.name) ? chat.name : '';
+  let name;
+  let sub;
+  let tag;
+  if (group) { name = saved || 'Group'; sub = 'Group'; tag = 'group'; }
+  else if (dir) { name = dir.n; sub = [dir.c, dir.s ? `Sales: ${dir.s}` : ''].filter(Boolean).join(' \u00B7 '); tag = 'customer'; }
+  else if (saved) { name = saved; sub = prettyPhone(info.number); tag = info.mine ? 'saved' : 'new'; }
+  else if (info.push) { name = `~ ${info.push}`; sub = prettyPhone(info.number); tag = 'new'; }
+  else { name = prettyPhone(info.number) || chat.name || chat.id; sub = ''; tag = 'new'; }
+  return { name, sub, tag, phone: prettyPhone(info.number), push: info.push || '', due: dir && dir.b > 0 ? dir.b : 0, city: dir ? dir.c : '', sales: dir ? dir.s : '' };
+}
+
+/** Run jobs with a small crowd at a time, giving up on the slow ones after a while. */
+async function limited(items, n, fn, budgetMs) {
+  const until = Date.now() + budgetMs;
+  let i = 0;
+  const worker = async () => { while (i < items.length && Date.now() < until) { const it = items[i++]; await fn(it); } };
+  await Promise.all(Array.from({ length: n }, worker));
+}
 
 function secretFor(config) {
   return crypto.createHash('sha256').update(`${config.app.code}|${config.webhookSecret || ''}|ne-app`).digest();
@@ -101,10 +152,16 @@ async function handleApp(req, res, ctx) {
     if (req.method === 'GET' && p === '/app/api/chats') {
       const c = clientFor(line);
       if (!c) return json(404, { ok: false, error: 'This number is not set up' }), true;
-      const chats = (await c.listChats(80))
+      const raw = (await c.listChats(80))
         .filter((x) => x && x.id && x.id !== '0@c.us' && !/status@/.test(x.id))
-        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
-        .map((x) => ({ id: x.id, name: x.name || String(x.id).split('@')[0], unread: Number(x.unreadCount) || 0, ts: x.timestamp || 0 }));
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      const todo = raw.filter((x) => !/@g\.us$/.test(x.id) && !(contactCache.get(`${line}|${x.id}`) && Date.now() - contactCache.get(`${line}|${x.id}`).at < CONTACT_TTL));
+      await limited(todo, 6, (x) => resolveContact(c, line, x.id), 2500);
+      const chats = raw.map((x) => {
+        const info = contactCache.get(`${line}|${x.id}`) || { number: /@c\.us$/.test(x.id) ? x.id.split('@')[0] : '', push: '', mine: false };
+        const d = describe(state, x, info);
+        return { id: x.id, name: d.name, sub: d.sub, tag: d.tag, phone: d.phone, due: d.due, dp: true, unread: Number(x.unreadCount) || 0, ts: x.timestamp || 0 };
+      });
       return json(200, { ok: true, chats }), true;
     }
     if (req.method === 'GET' && p === '/app/api/messages') {
@@ -112,7 +169,30 @@ async function handleApp(req, res, ctx) {
       const chat = url.searchParams.get('chat') || '';
       if (!c || !chat) return json(400, { ok: false, error: 'Missing chat' }), true;
       const msgs = (await c.history(chat, 60)).map((m) => ({ id: m.id, fromMe: Boolean(m.fromMe), type: m.type || 'chat', body: typeof m.body === 'string' && m.type !== 'image' ? m.body : (m.caption || (m.type === 'image' && typeof m.body === 'string' && m.body.length < 400 && !/^[A-Za-z0-9+/=]{200,}$/.test(m.body) ? m.body : '')), ts: m.timestamp || 0 }));
-      return json(200, { ok: true, messages: msgs }), true;
+      const info = await resolveContact(c, line, chat);
+      const d = describe(state, { id: chat, name: '' }, info);
+      return json(200, { ok: true, messages: msgs, contact: { name: d.name, tag: d.tag, phone: d.phone, push: d.push, due: d.due, city: d.city, sales: d.sales } }), true;
+    }
+    if (req.method === 'GET' && p === '/app/api/dp') {
+      const c = clientFor(line);
+      const id = url.searchParams.get('id') || '';
+      if (!c || !id || !c.profilePicture) { res.writeHead(404); res.end('none'); return true; }
+      const k = `${line}|${id}`;
+      let hit = dpCache.get(k);
+      if (!hit || Date.now() - hit.at > (hit.none ? 30 * 60000 : DP_TTL)) {
+        hit = { none: true, at: Date.now() };
+        try {
+          const picUrl = await c.profilePicture(id);
+          if (picUrl && /^https:\/\/[a-z0-9.-]+\.whatsapp\.net\//i.test(picUrl)) {
+            const r = await fetch(picUrl, { signal: AbortSignal.timeout(15000) });
+            if (r.ok) hit = { buf: Buffer.from(await r.arrayBuffer()), type: r.headers.get('content-type') || 'image/jpeg', at: Date.now() };
+          }
+        } catch { /* no picture */ }
+        dpCache.set(k, hit);
+        if (dpCache.size > 600) dpCache.delete(dpCache.keys().next().value);
+      }
+      if (hit.none) { res.writeHead(404, { 'cache-control': 'private, max-age=600' }); res.end('none'); return true; }
+      return send(200, hit.type, hit.buf, { 'cache-control': 'private, max-age=21600' }), true;
     }
     if (req.method === 'GET' && p === '/app/api/media') {
       const c = clientFor(line);

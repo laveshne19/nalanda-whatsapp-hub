@@ -95,6 +95,23 @@ function createClient({ baseUrl, apiKey, sessionId, fetchImpl = fetch, timeoutMs
     return Array.isArray(j) ? j : j.data || j.messages || [];
   }
 
+  /** Contact details for a chat id (works for @lid ids too): real number, saved name, WhatsApp name. Null when unknown. */
+  async function contact(id) {
+    const res = await fetchImpl(`${base}/api/sessions/${enc}/contacts/${encodeURIComponent(id)}`, { headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(15000) });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`OpenWA contact failed: HTTP ${res.status}`);
+    return res.json();
+  }
+
+  /** Address of the contact's profile picture, or null when they have none or hide it. */
+  async function profilePicture(id) {
+    const res = await fetchImpl(`${base}/api/sessions/${enc}/contacts/${encodeURIComponent(id)}/profile-picture`, { headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(15000) });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`OpenWA picture failed: HTTP ${res.status}`);
+    const j = await res.json().catch(() => ({}));
+    return (j && j.url) || null;
+  }
+
   /** The stored picture of one message as a Buffer, or null when the gateway no longer has it. */
   async function media(chatId, messageId) {
     const res = await fetchImpl(`${base}/api/sessions/${enc}/messages/${encodeURIComponent(chatId)}/${encodeURIComponent(messageId)}/media`, {
@@ -144,7 +161,7 @@ function createClient({ baseUrl, apiKey, sessionId, fetchImpl = fetch, timeoutMs
     return { created: true };
   }
 
-  return { sendText, sendDocument, sendImage, listChats, history, media, ensureWebhook };
+  return { sendText, sendDocument, sendImage, listChats, history, media, contact, profilePicture, ensureWebhook };
 }
 
 module.exports = { verifySignature, createClient };

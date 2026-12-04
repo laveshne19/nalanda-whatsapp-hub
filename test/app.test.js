@@ -11,6 +11,8 @@ function boot() {
     history: async () => [{ id: 'a', fromMe: false, type: 'chat', body: 'hello', timestamp: 1796300000 }],
     sendText: async (c, t) => { sent.push({ name, c, t }); return { messageId: 'x' }; },
     media: async () => Buffer.from([0x89, 0x50]),
+    contact: async (id) => ({ id: '919811111111@c.us', number: '919811111111', pushName: 'Ramesh Kumar', isMyContact: false }),
+    profilePicture: async () => null,
   });
   const config = { app: { code: 'secret-code-123' }, webhookSecret: 'w', staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 10, handoffHours: 12 }, shopify: null };
   const state = new State(null);
@@ -32,6 +34,7 @@ test('team inbox: login, list, read, reply, and the bot steps back', async () =>
     const chats = await (await fetch(`${base}/app/api/chats?line=gifting`, { headers: H })).json();
     assert.equal(chats.chats.length, 1);
     assert.equal(chats.chats[0].unread, 2);
+    assert.equal(chats.chats[0].name, 'Test Customer');
     const msgs = await (await fetch(`${base}/app/api/messages?line=gifting&chat=919811111111@c.us`, { headers: H })).json();
     assert.equal(msgs.messages[0].body, 'hello');
     const r = await fetch(`${base}/app/api/send`, { method: 'POST', headers: H, body: JSON.stringify({ line: 'gifting', chat: '919811111111@c.us', text: 'Sure sir, will call you.' }) });
@@ -53,5 +56,27 @@ test('the app is off without a code', async () => {
   await new Promise((r) => srv.listen(0, r));
   try {
     assert.equal((await fetch(`http://127.0.0.1:${srv.address().port}/app`)).status, 404);
+  } finally { srv.close(); }
+});
+
+test('team inbox: a known party shows its book name, city and what it owes, an unknown one shows the WhatsApp name', async () => {
+  const { srv, state } = boot();
+  state.data.directory = { 9811111111: { n: 'Gupta Electronics', c: 'Solan', b: 111362, s: 'Devinder' } };
+  await new Promise((r) => srv.listen(0, r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const ok = await fetch(`${base}/app/api/login`, { method: 'POST', body: JSON.stringify({ code: 'secret-code-123' }) });
+    const H = { cookie: ok.headers.get('set-cookie').split(';')[0] };
+    let list = await (await fetch(`${base}/app/api/chats?line=gifting`, { headers: H })).json();
+    assert.equal(list.chats[0].name, 'Gupta Electronics');
+    assert.equal(list.chats[0].tag, 'customer');
+    assert.equal(list.chats[0].due, 111362);
+    assert.match(list.chats[0].sub, /Solan/);
+    state.data.directory = {};
+    const noName = { cookie: H.cookie };
+    // chat has a name in the chat list, so it is used; a nameless one falls back to the WhatsApp name
+    list = await (await fetch(`${base}/app/api/chats?line=main`, { headers: noName })).json();
+    assert.ok(list.chats[0].name);
+    assert.equal((await fetch(`${base}/app/api/dp?line=gifting&id=919811111111%40c.us`, { headers: H })).status, 404);
   } finally { srv.close(); }
 });

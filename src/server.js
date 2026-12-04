@@ -14,6 +14,7 @@ const { retry } = require('./util');
 const cloudCh = require('./cloud');
 const { createHumanizer } = require('./humanize');
 const { handleApp } = require('./app');
+const directory = require('./directory');
 
 const MAX_BODY = 256 * 1024;
 const MAX_LEAD_BODY = 32 * 1024;
@@ -102,6 +103,44 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
       su.pending = { asOf: j.asOf, messages: j.messages.map((m) => ({ key: String(m.key || '').slice(0, 40), chat: m.chat, session: m.session === 'pay' ? 'pay' : 'hub', text: m.text })) };
       state._save();
       return send(200, 'ok');
+    }
+
+    // Signed calls from the office job (same secret as the daily target messages): directory of known parties, and send-now.
+    if (req.method === 'POST' && (req.url === '/report/directory' || req.url === '/report/send-now')) {
+      if (!config.staffUpdates || !config.staffUpdates.secret) return send(404, 'not found');
+      let raw;
+      try {
+        raw = await readBody(req, 600 * 1024);
+      } catch (e) {
+        return send(e.status || 400, 'bad request');
+      }
+      if (!verifySignature(raw, req.headers['x-update-signature'], config.staffUpdates.secret)) return send(401, 'unauthorized');
+      let j;
+      try {
+        j = JSON.parse(raw.toString('utf8'));
+      } catch {
+        return send(400, 'bad json');
+      }
+      if (req.url === '/report/directory') {
+        if (!j || !Array.isArray(j.entries) || j.entries.length > 8000) return send(400, 'bad directory');
+        const n = directory.load(state, j.entries);
+        return send(200, `ok ${n}`);
+      }
+      const clientFor = { hub: openwa, pay: payClient, gifting: giftingClient };
+      const okMsg = (m) => m && typeof m.chat === 'string' && /@(c|g)\.us$/.test(m.chat) && typeof m.text === 'string' && m.text.length > 0 && m.text.length <= 3800 && config.staffUpdates.allow && config.staffUpdates.allow.includes(m.chat) && clientFor[m.session || 'hub'];
+      if (!j || !Array.isArray(j.messages) || !j.messages.length || j.messages.length > 10 || !j.messages.every(okMsg)) return send(400, 'bad messages');
+      send(200, 'ok');
+      (async () => {
+        for (const m of j.messages) {
+          try {
+            await clientFor[m.session || 'hub'].sendText(m.chat, m.text.replace(/[–—]/g, ','));
+          } catch (e) {
+            log(`[send-now] failed: ${e.message}`);
+          }
+          await new Promise((r) => setTimeout(r, 4000));
+        }
+      })();
+      return;
     }
 
     // WhatsApp Cloud API (second number). Meta checks the address once with a GET, then POSTs signed events.

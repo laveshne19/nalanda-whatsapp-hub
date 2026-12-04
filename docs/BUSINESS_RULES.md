@@ -74,3 +74,9 @@ All customer replies follow docs/HUMAN_REPLY_RULES.md: typing pause, spacing bet
 - Instructions such as "ask is it for export and how many units", "ask his budget and delivery city", "tell him we will send the price list" are turned into polite questions or statements (src/relay.js). Anything written as a normal message is sent as typed after a light tidy (capital letter, full stop, "11-7 pm" becomes "11 AM to 7 PM"). If an instruction cannot be turned into a message the bot does not send and asks for the exact words.
 - After a lead has been handed over, anything more the customer writes within 24 hours (up to 6 messages) is passed on to the staff chat as "[Follow-up] from +<number>: ...", so details given late are not lost.
 - Gifting chat also understands phone models (for example Samsung A17 5G) as separate items, "100 units for each model", and answers a plain "do you do wholesale".
+
+## Team inbox web app (/app), added 4 Dec 2026
+- Needs APP_CODE (10+ characters) in the hub env. Three tabs: Gifting, Main, Payments (the three WhatsApp numbers). Replies typed there are sent as a person, and the bot steps back from that chat.
+- Names: a party in the directory (pushed by the office job from the Tally statements, see POST /report/directory) shows its book name, city, salesperson and outstanding. A number we only know from WhatsApp shows "~ <WhatsApp name>" with the phone number and a "New" tag. Profile pictures come from WhatsApp when the person allows them.
+- Suggested replies depend on the last customer message (GST, rate, stock, call, location, payment, picture) and, for a known party with dues, a polite reminder.
+- POST /report/send-now (signed with the same secret as the daily targets) sends up to 10 messages straight away to allowed chats. Used for the boAt stock list reminders.
