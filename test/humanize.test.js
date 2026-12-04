@@ -13,16 +13,16 @@ test('different chats get different wording, the same chat is stable', () => {
 });
 
 test('typing pause grows with length and is never instant', () => {
-  assert.ok(typingMs('ok', () => 0) >= 2500);
+  assert.ok(typingMs('ok', () => 0) >= 1200);
   assert.ok(typingMs('x'.repeat(300), () => 0) > typingMs('x'.repeat(20), () => 0));
 });
 
 test('sends are spaced out one after another', async () => {
   let t = 0; const waits = [];
-  const h = createHumanizer({ minGapMs: 6000, rand: () => 0, now: () => t, sleep: async (ms) => { waits.push(ms); t += ms; } });
+  const h = createHumanizer({ minGapMs: 2500, rand: () => 0, now: () => t, sleep: async (ms) => { waits.push(ms); t += ms; } });
   await Promise.all([h.beforeSend('hi'), h.beforeSend('hi')]);
   assert.equal(waits.length, 2);
-  assert.ok(waits[1] >= 2500);
+  assert.ok(waits[1] >= 1200);
 });
 
 test('if a person starts chatting during the pause, the bot does not send', async () => {

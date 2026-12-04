@@ -237,8 +237,7 @@ async function relayReply(data, body, deps, ownerChat, now) {
     return { action: 'relay_unclear' };
   }
   try {
-    if (deps.humanize) await deps.humanize.beforeSend(made.text);
-    await client.sendText(`${alert.phone}@c.us`, made.text);
+    await client.sendText(`${alert.phone}@c.us`, made.text); // a person asked for this reply, so no waiting
   } catch (e) {
     (deps.log || (() => {}))(`[relay] send failed for ${maskPhone(alert.phone)}: ${e.message}`);
     await sendDirect(deps, ownerChat, `I could not send your reply to +${alert.phone} just now (${e.message}). Please try again in a minute.`);

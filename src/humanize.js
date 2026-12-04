@@ -17,10 +17,10 @@ function pickVariant(seed, options, day = new Date().toISOString().slice(0, 10))
 
 function typingMs(text, rand = Math.random) {
   const len = String(text || '').length;
-  return Math.round(2500 + rand() * 3500 + Math.min(len * 40, 8000));
+  return Math.round(1200 + rand() * 1800 + Math.min(len * 15, 3500)); // about 1.5 to 6 seconds, long messages a little longer
 }
 
-function createHumanizer({ minGapMs = 6000, rand = Math.random, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now } = {}) {
+function createHumanizer({ minGapMs = 2500, rand = Math.random, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now } = {}) {
   let chain = Promise.resolve();
   let last = 0;
   return {
