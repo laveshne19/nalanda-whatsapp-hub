@@ -38,7 +38,7 @@ test('greeting gets the menu', async () => {
   const { deps, sent } = setup();
   const r = await handleEvent(msg('hi'), deps);
   assert.equal(r.action, 'replied');
-  assert.match(sent[0].text, /Nalanda Enterprises/);
+  assert.match(sent[0].text, /help you/);
   assert.equal(sent[0].chatId, CUSTOMER);
 });
 

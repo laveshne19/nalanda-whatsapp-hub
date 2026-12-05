@@ -11,7 +11,7 @@ function parseAlert(quotedBody) {
   if (!/^\s*\[/.test(t)) return null;
   const m = t.match(/\bfrom\s+\+(\d{8,15})\b/);
   if (!m) return null;
-  return { phone: m[1], gifting: /corporategiftingindia\.co|91155 13366/i.test(t) };
+  return { phone: m[1], gifting: /corporategiftingindia\.co|giftingsolutions\.in|91155 13366/i.test(t) };
 }
 
 const cap = (s) => s.replace(/^\s*(\S)/, (c) => c.toUpperCase());

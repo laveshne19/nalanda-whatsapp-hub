@@ -80,3 +80,9 @@ All customer replies follow docs/HUMAN_REPLY_RULES.md: typing pause, spacing bet
 - Names: a party in the directory (pushed by the office job from the Tally statements, see POST /report/directory) shows its book name, city, salesperson and outstanding. A number we only know from WhatsApp shows "~ <WhatsApp name>" with the phone number and a "New" tag. Profile pictures come from WhatsApp when the person allows them.
 - Suggested replies depend on the last customer message (GST, rate, stock, call, location, payment, picture) and, for a known party with dues, a polite reminder.
 - POST /report/send-now (signed with the same secret as the daily targets) sends up to 10 messages straight away to allowed chats. Used for the boAt stock list reminders.
+
+## Greeting and the two gifting websites (5 Dec 2026, from the owner)
+- A customer who only says "hi" or "hello" (main number or gifting number) gets a short hello and "how may I help you?". Nothing about products or pieces yet. What they write next decides the flow.
+- The gifting number serves two websites with the same products and the same work: corporategiftingindia.co and giftingsolutions.in. The first message from the website's WhatsApp button names the website. A message that is only that stamp ("Hi, I am messaging from giftingsolutions.in") is treated like a hello.
+- The hub remembers the website per chat (state.data.giftSite). Every staff alert says which website the customer came from, and website answers (catalogue link) use that site's name.
+- Everything the hub says is written as the owner would write it himself, on his behalf. Never sound like a bot.

@@ -16,9 +16,9 @@ const T = {
   // The numbers 1 to 4 still work if a customer sends one, but they are not advertised any more.
   menu: (seed) =>
     v(seed, [
-      'Hello sir, thanks for messaging Nalanda Enterprises. Please tell me how I can help you, order status, bill, any product or a bulk requirement.',
-      'Hi sir, welcome to Nalanda Enterprises. Tell me what you need, order tracking, bill, a product or bulk order, I will help you.',
-      'Hello sir, this is Nalanda Enterprises. If you want order status please send the order number, otherwise tell me what you are looking for.',
+      'Hi sir, how may I help you?',
+      'Hello sir, how can I help you?',
+      'Hi sir, tell me how I can help you.',
     ]),
 
   askOrderNumber: (seed) =>

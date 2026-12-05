@@ -289,10 +289,10 @@ const KB = [
     () => 'Sure sir, our team will call you. Calling time is 11 AM to 7 PM, Monday to Saturday.'],
 ];
 
-function answerFor(text) {
+function answerFor(text, site) {
   const t = String(text || '');
   if (!/[?]|\b(do|can|is|are|what|which|how|kya|kitna|kitne|please\s+(tell|share|send)|need\s+to\s+know|want\s+to\s+know)\b/i.test(t) && t.split(/\s+/).length > 14) return null;
-  for (const [key, rx, fn] of KB) if (rx.test(t)) return { key, text: fn() };
+  for (const [key, rx, fn] of KB) if (rx.test(t)) return { key, text: fn().replace(/corporategiftingindia\.co/g, site || 'corporategiftingindia.co') };
   return null;
 }
 
@@ -457,12 +457,12 @@ function composeAsk(meta, asks) {
 }
 
 /** Start the chat. Returns { text, meta, done }. */
-function start(body, source, seed = '') {
-  const meta = { source: source || 'text', have: {}, asked: [], turns: 0, pics: 1, seed, first: String(body || '').slice(0, 200), module: 'gifting' };
+function start(body, source, seed = '', site = '') {
+  const meta = { source: source || 'text', have: {}, asked: [], turns: 0, pics: 1, seed, first: String(body || '').slice(0, 200), module: 'gifting', site };
   meta.lang = isHinglish(body) ? 'hi' : 'en';
   const got = parse(body, null);
   mergeInto(meta, got);
-  const ans = answerFor(body);
+  const ans = answerFor(body, site);
   if (ans && ans.key === 'location') meta.have.locationAsked = true;
   const OP = meta.lang === 'hi' ? OPENERS_HI : OPENERS;
   let text = v(seed, OP[meta.source] || OP.text);
@@ -499,7 +499,7 @@ function step(meta, body) {
   if (lastTwo.includes('qty') && lastTwo.includes('budget') && open('qty') && open('budget')) asking = 'qty+budget';
   const got = parse(body, asking);
   mergeInto(meta, got);
-  const ans = answerFor(body);
+  const ans = answerFor(body, meta.site);
   if (ans && ans.key === 'location') meta.have.locationAsked = true;
   const ack = acknowledge(got, meta);
   const asks = nextAsks(meta);
@@ -512,12 +512,9 @@ function step(meta, body) {
 /** A plain hello with nothing in it yet. */
 function greeting(seed, text = '') {
   if (isHinglish(text)) {
-    return v(seed, ['Namaste sir, Nalanda Enterprises mein aapka swagat hai. Aapko kaunsa product chahiye aur kitne pieces?']);
+    return v(seed, ['Namaste sir, bataiye main aapki kya help kar sakta hoon?', 'Hello sir, bataiye kya help chahiye?']);
   }
-  return v(seed, [
-    'Hello sir, welcome to Nalanda Enterprises. Which products are you looking for and how many pieces do you need?',
-    'Hi sir, thanks for messaging Nalanda Enterprises. Please tell me the product and quantity, I will help you.',
-  ]);
+  return v(seed, ['Hi sir, how may I help you?', 'Hello sir, how can I help you?', 'Hi sir, tell me how I can help you.']);
 }
 
 module.exports = { start, step, parse, summary, finish, greeting, answerFor, PRODUCT_ANY, GIFT_WORDS, BIG_ORDER };

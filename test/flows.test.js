@@ -77,7 +77,7 @@ test('cancel: an unrelated message after the prompt is handled normally and clea
   const { deps, sent, state } = setup();
   await handleEvent(msg('cancel order #1234'), deps);
   await handleEvent(msg('hi'), deps);
-  assert.match(to(sent, CUSTOMER)[1].text, /Nalanda Enterprises/);
+  assert.match(to(sent, CUSTOMER)[1].text, /help you/);
   assert.equal(state.peekPending(CUSTOMER, T0), null);
 });
 
@@ -137,7 +137,7 @@ test('owner can also be recognised through the resolved phone number (lid sender
 test('owner normal messages are handled like a customer, only exact commands are special', async () => {
   const { deps, sent } = setup();
   await handleEvent(msg('hi', { from: OWNER }), deps);
-  assert.match(sent[0].text, /Nalanda Enterprises/);
+  assert.match(sent[0].text, /help you/);
 });
 
 // ------------------------------------------------------------ website leads
@@ -416,7 +416,7 @@ test('a customer asking how to install gets a proper support reply, and your tea
 test('a plain hello still gets the menu', async () => {
   const { deps, sent } = setup();
   await handleEvent(msg('Hello sir'), deps);
-  assert.match(to(sent, CUSTOMER)[0].text, /Nalanda Enterprises/);
+  assert.match(to(sent, CUSTOMER)[0].text, /help you/);
 });
 
 test('when your staff reply by hand the bot goes quiet in that chat', async () => {

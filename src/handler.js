@@ -8,6 +8,8 @@ const qualify = require('./qualify');
 const gifting = require('./gifting');
 const { via } = require('./channels');
 const relay = require('./relay');
+const SITE_RX = /giftingsolutions\.in|corporategiftingindia\.co/i;
+const siteOf = (deps, chatId) => (deps.state.data.giftSite && deps.state.data.giftSite[chatId]) || '';
 const chatModule = (deps) => (deps.channel === 'gifting' ? gifting : qualify);
 const { buildInvoicePdf } = require('./invoice');
 const { buildReport, leadsText } = require('./report');
@@ -80,6 +82,14 @@ async function handleEvent(payload, deps) {
   const body = typeof data.body === 'string' ? data.body : '';
   state.bump('in', now);
   state.noteChat(chatId, now);
+  if (deps.channel === 'gifting') {
+    const sm = body.match(SITE_RX);
+    if (sm) {
+      state.data.giftSite = state.data.giftSite || {};
+      state.data.giftSite[chatId] = sm[0].toLowerCase();
+      state._save();
+    }
+  }
 
   // The owner or team swipes to reply to a lead alert: what they type goes to that customer, from the number they wrote to.
   if (isOwner(config, phone) && data.quotedMessage && data.quotedMessage.body) {
@@ -163,7 +173,8 @@ async function handleEvent(payload, deps) {
   }
 
   if (deps.channel === 'gifting') {
-    if (intent === 'menu') return reply(deps, chatId, gifting.greeting(chatId, body), intent, now);
+    const bare = body.replace(new RegExp(SITE_RX.source, 'gi'), '').replace(/\b(hi+|hello+|hey+|hlo+|i|am|is|was|message|messaging|msg|writing|contact|contacting|enquiry|inquiry|enquire|from|via|on|your|the|website|site|through|visiting|visited|came|here|sir|team|ji|namaste)\b|[^a-z0-9]+/gi, '');
+    if (intent === 'menu' || (body.trim() && !bare)) return reply(deps, chatId, gifting.greeting(chatId, body), 'menu', now);
     const asksGift =
       ['order', 'need', 'bulk'].includes(intent) ||
       (intent === 'invoice' && !orderNumber) ||
@@ -289,7 +300,7 @@ async function forwardFollowUp(deps, chatId, phone, body, data, now) {
   f.n += 1;
   state._save();
   const who = phone || String(chatId).split('@')[0];
-  await notifyStaff(deps, `[Follow-up] from +${who}: ${String(text).slice(0, 400)}${via(deps)}`);
+  await notifyStaff(deps, `[Follow-up] from +${who}: ${String(text).slice(0, 400)}${via(deps, chatId)}`);
 }
 
 // ---------------------------------------------------------------- pending answers
@@ -309,6 +320,7 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
   if (pending.kind === 'qualify') {
     if (['human', 'cancel', 'tracking', 'support', 'bulk'].includes(intent) && intent !== 'bulk') return null;
     const meta = pending.meta || { have: {}, asked: [] };
+    if (deps.channel === 'gifting' && !meta.site) meta.site = siteOf(deps, chatId);
     const r = chatModule(deps).step(meta, body);
     if (!r.done) {
       state.setPending(chatId, 'qualify', 24 * HOUR, now, r.meta);
@@ -381,7 +393,7 @@ async function isKnownContact(deps, chatId, now) {
 // ---------------------------------------------------------------- finding out what the customer needs
 
 async function startQualify({ deps, chatId, phone, body, source, now, note, shown }) {
-  const r = chatModule(deps).start(body, source, chatId);
+  const r = chatModule(deps).start(body, source, chatId, siteOf(deps, chatId));
   if (r.done) {
     deps.state.bump('qualified', now);
     return reply(deps, chatId, r.text, 'qualified', now, {
@@ -666,9 +678,9 @@ async function reply(deps, chatId, text, intent, now, opts = {}) {
   }
   if (opts.handoff || opts.startHandoff) state.bump('handoff', now);
   if (opts.staffText) {
-    await notifyStaff(deps, opts.staffText + (opts.noVia ? '' : via(deps)));
+    await notifyStaff(deps, opts.staffText + (opts.noVia ? '' : via(deps, chatId)));
   } else if (opts.handoff) {
-    await notifyStaff(deps, staffNote(opts.handoff.kind, `+${opts.handoff.phone || 'unknown'}`, opts.handoff.body) + via(deps));
+    await notifyStaff(deps, staffNote(opts.handoff.kind, `+${opts.handoff.phone || 'unknown'}`, opts.handoff.body) + via(deps, chatId));
   }
   log(`[reply] ${intent} -> ${maskPhone(chatId)}`);
   return { action: 'replied', intent };
