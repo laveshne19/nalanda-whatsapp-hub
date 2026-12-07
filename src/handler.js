@@ -318,7 +318,9 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
   }
 
   if (pending.kind === 'qualify') {
-    if (['human', 'cancel', 'tracking', 'support', 'bulk'].includes(intent) && intent !== 'bulk') return null;
+    // a bare number is the answer to "how many pieces", never an order number
+    const bareNumber = /^\s*\d{1,6}\s*(pcs|pieces|piece|units|nos|qty)?\s*[.!]?\s*$/i.test(body);
+    if (['human', 'cancel', 'tracking', 'support', 'bulk'].includes(intent) && intent !== 'bulk' && !(intent === 'tracking' && bareNumber)) return null;
     const meta = pending.meta || { have: {}, asked: [] };
     if (deps.channel === 'gifting' && !meta.site) meta.site = siteOf(deps, chatId);
     const r = chatModule(deps).step(meta, body);

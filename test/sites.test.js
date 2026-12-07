@@ -41,3 +41,24 @@ test('the staff alert names the website the customer came from', async () => {
   assert.doesNotMatch(alert.t, /corporategiftingindia\.co or/);
   void sent;
 });
+
+test('main number: asking for catalogue, rates or minimum order is passed on, not answered with more questions', async () => {
+  const out = [];
+  const openwa = { sendText: async (c, t) => { out.push({ c, t }); return { messageId: 'q' + out.length }; }, history: async () => [] };
+  const config = { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 20, handoffHours: 12 }, businessHours: '10am to 7pm' };
+  const deps = { state: new State(null), openwa, config, log: () => {} };
+  await handleEvent(msg('Can you please share catalogue with price', '919822200003@c.us'), deps);
+  assert.match(out[0].t, /share the catalogue and the rates/);
+  assert.ok(out.some((o) => o.c === '919999900000@c.us' && /Customer asked/.test(o.t)));
+});
+
+test('a bare number while we are asking for quantity is the quantity, not an order number', async () => {
+  const out = [];
+  const openwa = { sendText: async (c, t) => { out.push({ c, t }); return { messageId: 'n' + out.length }; }, history: async () => [] };
+  const config = { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 20, handoffHours: 12 }, businessHours: '10am to 7pm' };
+  const deps = { state: new State(null), openwa, config, log: () => {} };
+  await handleEvent(msg('I need earbuds for dealers', '919822200004@c.us'), deps);
+  await handleEvent(msg('500', '919822200004@c.us'), deps);
+  assert.ok(out.every((o) => !/order #?500|could not check/i.test(o.t)));
+  assert.ok(out.some((o) => /500/.test(o.t)));
+});

@@ -120,10 +120,37 @@ function nextAsks(meta) {
   return order.filter((k) => (meta.asked || []).filter((a) => a === k).length < 2);
 }
 
+// A customer who is asking something (catalogue, rate, minimum order) wants an answer, not more questions.
+const ASKS_Q = /\b(catalog(ue)?s?|brochure|price\s?list|rates?|prices?|pricing|moq|minimum|min\.?\s*(qty|quantity|order)|discount|credit|payment|gst|warranty|delivery|dispatch|kitne|kya\s+rate)\b|\?/i;
+
+function questionLead(body) {
+  const t = String(body || '');
+  const what = [];
+  if (/\b(catalog(ue)?s?|brochure|price\s?list)\b/i.test(t)) what.push('the catalogue');
+  if (/\b(rates?|prices?|pricing|kitne|discount)\b/i.test(t)) what.push('the rates');
+  if (/\b(moq|minimum|min\.?\s*(qty|quantity|order))\b/i.test(t)) what.push('the minimum order quantity');
+  if (/\b(delivery|dispatch)\b/i.test(t)) what.push('the delivery time');
+  if (!what.length) return 'Sure sir, I am passing this to our team, they will reply here shortly.';
+  const list = what.length > 1 ? what.slice(0, -1).join(', ') + ' and ' + what[what.length - 1] : what[0];
+  return `Sure sir, I am passing this to our team, they will share ${list} here shortly.`;
+}
+
+function askedAnswer(meta, body) {
+  meta.question = String(body || '').replace(/\s+/g, ' ').slice(0, 200);
+  return {
+    text: questionLead(body),
+    meta,
+    done: true,
+    big: false,
+    summary: `${summary(meta)}\nCustomer asked: ${meta.question}`,
+  };
+}
+
 /** Start the chat. Returns { text, meta }. */
 function start(body, source) {
   const have = parse(body, null);
   const meta = { source: source || 'text', have, asked: [], turns: 0, pics: 1, first: String(body || '').slice(0, 200) };
+  if (meta.source === 'text' && !Object.keys(have).length && ASKS_Q.test(body)) return askedAnswer(meta, body);
   const asks = nextAsks(meta);
   let text = OPENERS[meta.source] || OPENERS.text;
   if (meta.source === 'voice') text += 'Could you please type what you are looking for, how many pieces you need and roughly what budget you have in mind? Then I can help you quickly.';
@@ -148,6 +175,8 @@ function step(meta, body) {
   const lastAsked = both ? 'qty+budget' : asked[asked.length - 1] || null;
   const got = parse(body, lastAsked);
   for (const k of Object.keys(got)) if (got[k] !== undefined && !meta.have[k]) meta.have[k] = got[k];
+
+  if (!Object.keys(got).length && ASKS_Q.test(body)) return askedAnswer(meta, body);
 
   const asks = nextAsks(meta);
   if (asks.length === 0 || meta.asked.length >= MAX_ASKS || meta.turns >= MAX_TURNS) {

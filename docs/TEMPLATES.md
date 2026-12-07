@@ -13,13 +13,13 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Customer says hi or hello**
 
-> Hi sir, how may I help you?
+> Hi sir, tell me how I can help you.
 
 ## Order tracking
 
 **Customer asks for tracking without an order number**
 
-> Sure sir, please send your order number, like #1234.
+> Sure, I will check. Please send the order number sir, like #1234.
 
 **Order shipped, with courier and tracking number**
 
