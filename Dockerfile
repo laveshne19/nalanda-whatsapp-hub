@@ -5,6 +5,7 @@ RUN apk add --no-cache fontconfig font-dejavu tesseract-ocr tesseract-ocr-data-e
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY src ./src
+COPY assets ./assets
 RUN mkdir -p /app/data && chown -R node:node /app/data
 USER node
 EXPOSE 8080

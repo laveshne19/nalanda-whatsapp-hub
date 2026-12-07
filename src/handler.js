@@ -1,5 +1,7 @@
 'use strict';
 const { readMedia } = require('./readmedia');
+const catalogue = require('./catalogue');
+const { pickVariant: v2 } = require('./humanize');
 const { classify, extractOrderNumber } = require('./intents');
 const { T, orderStatus, staffNote, leadNew, leadAlert } = require('./templates');
 const { lookupOrder, findRecentOrderByPhone, phoneKey } = require('./shopify');
@@ -172,6 +174,10 @@ async function handleEvent(payload, deps) {
     if (lead) return handleLeadReply({ deps, lead, chatId, body, intent, now });
   }
 
+  if (deps.channel !== 'gifting' && !orderNumber && !['tracking', 'cancel', 'human', 'invoice', 'support', 'status'].includes(intent) && catalogue.asks(body)) {
+    return startCatalogue({ deps, chatId, phone, body, now });
+  }
+
   if (deps.channel === 'gifting') {
     const bare = body.replace(new RegExp(SITE_RX.source, 'gi'), '').replace(/\b(hi+|hello+|hey+|hlo+|i|am|is|was|message|messaging|msg|writing|contact|contacting|enquiry|inquiry|enquire|from|via|on|your|the|website|site|through|visiting|visited|came|here|sir|team|ji|namaste)\b|[^a-z0-9]+/gi, '');
     if (intent === 'menu' || (body.trim() && !bare)) return reply(deps, chatId, gifting.greeting(chatId, body), 'menu', now);
@@ -317,7 +323,17 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
     });
   }
 
+  if (pending.kind === 'catalogue_ask') {
+    if (['human', 'cancel', 'opt_out'].includes(intent) || (intent === 'tracking' && /#/.test(body))) return null;
+    state.clearPending(chatId);
+    return sendCatalogue({ deps, chatId, phone, body: `${(pending.meta && pending.meta.first) || ''} ${body}`.trim(), shown: body, now });
+  }
+
   if (pending.kind === 'qualify') {
+    if (deps.channel !== 'gifting' && catalogue.asks(body) && !/#\d/.test(body)) {
+      state.clearPending(chatId);
+      return sendCatalogue({ deps, chatId, phone, body: `${(pending.meta && pending.meta.first) || ''} ${body}`.trim(), shown: body, now });
+    }
     // a bare number is the answer to "how many pieces", never an order number
     const bareNumber = /^\s*\d{1,6}\s*(pcs|pieces|piece|units|nos|qty)?\s*[.!]?\s*$/i.test(body);
     if (['human', 'cancel', 'tracking', 'support', 'bulk'].includes(intent) && intent !== 'bulk' && !(intent === 'tracking' && bareNumber)) return null;
@@ -406,6 +422,46 @@ async function startQualify({ deps, chatId, phone, body, source, now, note, show
   deps.state.setPending(chatId, 'qualify', 24 * HOUR, now, r.meta);
   deps.state.bump('qualify_started', now);
   return reply(deps, chatId, r.text, 'qualify', now, note ? { handoff: { kind: note + ', asked what they need', phone, body: '' } } : {});
+}
+
+
+// ---------------------------------------------------------------- catalogue for gadgets and mobile accessories
+
+/** Talk first: ask what kind of items, then send the catalogue. If they already named a category, send it straight away. */
+async function startCatalogue({ deps, chatId, phone, body, now }) {
+  if (!catalogue.filesFor(body).length) return startQualify({ deps, chatId, phone, body, source: 'text', now });
+  if (catalogue.namesCategory(body)) return sendCatalogue({ deps, chatId, phone, body, shown: body, now });
+  deps.state.setPending(chatId, 'catalogue_ask', 24 * HOUR, now, { first: body.slice(0, 200) });
+  return reply(deps, chatId, v2(chatId, [
+    'Sure sir. We have gadgets and mobile accessories in ready stock. What kind of items are you looking for, earbuds, smartwatches, power banks, chargers, speakers or something else?',
+    'Yes sir, we have a good range of gadgets and mobile accessories in stock. Which items do you need, earbuds, smartwatches, power banks, chargers, cables or speakers?',
+  ]), 'catalogue_ask', now);
+}
+
+/** Send the catalogue file(s), then one line asking for items and quantity, and tell the team. */
+async function sendCatalogue({ deps, chatId, phone, body, shown, now }) {
+  const { state, openwa } = deps;
+  const files = catalogue.filesFor(body);
+  if (!files.length || !openwa.sendDocument) return startQualify({ deps, chatId, phone, body: shown || body, source: 'text', now });
+  try {
+    for (let i = 0; i < files.length; i++) {
+      if (deps.humanize) await deps.humanize.beforeSend('These are all our items in ready stock sir.');
+      const cap = i === 0 ? (files.length > 1 ? 'These are all our items in ready stock sir, catalogue and dealer price list.' : 'These are all our items in ready stock sir.') : '';
+      const sent = await openwa.sendDocument(chatId, catalogue.readBase64(files[i].path), cap, files[i].name);
+      if (sent && sent.messageId) state.rememberBotMessage(sent.messageId);
+    }
+  } catch (e) {
+    (deps.log || (() => {}))(`[catalogue] send failed for ${maskPhone(chatId)}: ${e.message}`);
+    return startQualify({ deps, chatId, phone, body: shown || body, source: 'text', now });
+  }
+  state.bump('catalogue_sent', now);
+  return reply(deps, chatId, v2(chatId, [
+    'Please let me know which items and how many pieces you need sir, our team will send you the best rate.',
+    'Tell me the items and quantity you need sir, our team will quote you the best price here.',
+  ]), 'catalogue', now, {
+    startHandoff: true,
+    staffText: staffNote('Catalogue sent', `+${phone || 'unknown'}`, `Sent ${files.map((f) => (f.key === 'dealer' ? 'catalogue with dealer price list' : 'MRP catalogue')).join(' and ')}. Customer said: ${String(shown || body).replace(/\s+/g, ' ').slice(0, 200)}`),
+  });
 }
 
 // ---------------------------------------------------------------- tracking and cancellation

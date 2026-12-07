@@ -58,7 +58,7 @@ function createClient({ baseUrl, apiKey, sessionId, fetchImpl = fetch, timeoutMs
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
       body: JSON.stringify({ chatId, base64, mimetype: 'application/pdf', filename, caption: caption ? String(caption).slice(0, 1000) : undefined }),
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.timeout(180000),
     });
     if (!res.ok) {
       const err = new Error(`OpenWA document send failed: HTTP ${res.status}`);

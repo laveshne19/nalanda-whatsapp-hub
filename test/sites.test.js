@@ -42,13 +42,13 @@ test('the staff alert names the website the customer came from', async () => {
   void sent;
 });
 
-test('main number: asking for catalogue, rates or minimum order is passed on, not answered with more questions', async () => {
+test('main number: asking the minimum order is passed on, not answered with more questions', async () => {
   const out = [];
   const openwa = { sendText: async (c, t) => { out.push({ c, t }); return { messageId: 'q' + out.length }; }, history: async () => [] };
   const config = { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 20, handoffHours: 12 }, businessHours: '10am to 7pm' };
   const deps = { state: new State(null), openwa, config, log: () => {} };
-  await handleEvent(msg('Can you please share catalogue with price', '919822200003@c.us'), deps);
-  assert.match(out[0].t, /share the catalogue and the rates/);
+  await handleEvent(msg('Please tell me the minimum order quantity', '919822200003@c.us'), deps);
+  assert.match(out[0].t, /share the minimum order quantity/);
   assert.ok(out.some((o) => o.c === '919999900000@c.us' && /Customer asked/.test(o.t)));
 });
 
@@ -61,4 +61,23 @@ test('a bare number while we are asking for quantity is the quantity, not an ord
   await handleEvent(msg('500', '919822200004@c.us'), deps);
   assert.ok(out.every((o) => !/order #?500|could not check/i.test(o.t)));
   assert.ok(out.some((o) => /500/.test(o.t)));
+});
+
+test('main number: gadgets or accessories, talk first, then the catalogue (dealer list only when rates are asked)', async () => {
+  const out = [];
+  const openwa = { sendText: async (c, t) => { out.push('T:' + t); return { messageId: 't' + out.length }; }, sendDocument: async (c, b, cap, fn) => { out.push('D:' + fn); return { messageId: 'd' + out.length }; }, history: async () => [] };
+  const config = { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 20, handoffHours: 12 }, businessHours: '10am to 7pm' };
+  const deps = { state: new State(null), openwa, config, log: () => {} };
+  await handleEvent(msg('do you have gadgets and mobile accessories', '919822200005@c.us'), deps);
+  assert.ok(out[0].startsWith('T:') && /what kind of items|which items/i.test(out[0]));
+  assert.ok(!out.some((o) => o.startsWith('D:')), 'no file before we talked');
+  await handleEvent(msg('earbuds and chargers', '919822200005@c.us'), deps);
+  const docs = out.filter((o) => o.startsWith('D:'));
+  assert.deepEqual(docs, ['D:Nalanda_Category_Catalogue_MRP_List_Oct2026.pdf']);
+  assert.ok(out.some((o) => /Catalogue sent/.test(o)));
+
+  const out2 = out.length;
+  await handleEvent(msg('send me earbuds catalogue with dealer rates', '919822200006@c.us'), deps);
+  const docs2 = out.slice(out2).filter((o) => o.startsWith('D:'));
+  assert.equal(docs2.length, 2);
 });

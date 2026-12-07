@@ -86,3 +86,9 @@ All customer replies follow docs/HUMAN_REPLY_RULES.md: typing pause, spacing bet
 - The gifting number serves two websites with the same products and the same work: corporategiftingindia.co and giftingsolutions.in. The first message from the website's WhatsApp button names the website. A message that is only that stamp ("Hi, I am messaging from giftingsolutions.in") is treated like a hello.
 - The hub remembers the website per chat (state.data.giftSite). Every staff alert says which website the customer came from, and website answers (catalogue link) use that site's name.
 - Everything the hub says is written as the owner would write it himself, on his behalf. Never sound like a bot.
+
+## Catalogues for gadgets and mobile accessories (7 Dec 2026, from the owner)
+- Two PDFs of what we hold in ready stock live in assets/: the category wise MRP catalogue (Oct 2026) and the catalogue with dealer price list (Nov 2026). Replace the files and rebuild when the owner sends new editions.
+- On the main number, anyone asking for gadgets, mobile accessories, a catalogue, price list or "what do you have" is talked to first ("what kind of items are you looking for?"). After they answer, the hub sends the MRP catalogue with "These are all our items in ready stock sir", then asks which items and how many pieces, and tells the team ([Catalogue sent]).
+- If they already name a category (earbuds, power banks, chargers ...) the catalogue goes straight away.
+- The dealer price list (DP prices) goes only when they ask for price, rate, dealer or wholesale. The MRP catalogue is safe for everyone.
