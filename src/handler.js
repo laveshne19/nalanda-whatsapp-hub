@@ -178,6 +178,10 @@ async function handleEvent(payload, deps) {
     return startCatalogue({ deps, chatId, phone, body, now });
   }
 
+  if (deps.channel !== 'gifting' && intent === 'unknown' && /\b(moq|minimum|rates?|prices?|pricing|discount)\b/i.test(body)) {
+    return startQualify({ deps, chatId, phone, body, source: 'text', now });
+  }
+
   if (deps.channel === 'gifting') {
     const bare = body.replace(new RegExp(SITE_RX.source, 'gi'), '').replace(/\b(hi+|hello+|hey+|hlo+|i|am|is|was|message|messaging|msg|writing|contact|contacting|enquiry|inquiry|enquire|from|via|on|your|the|website|site|through|visiting|visited|came|here|sir|team|ji|namaste)\b|[^a-z0-9]+/gi, '');
     if (intent === 'menu' || (body.trim() && !bare)) return reply(deps, chatId, gifting.greeting(chatId, body), 'menu', now);

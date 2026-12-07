@@ -47,7 +47,7 @@ test('main number: asking the minimum order is passed on, not answered with more
   const openwa = { sendText: async (c, t) => { out.push({ c, t }); return { messageId: 'q' + out.length }; }, history: async () => [] };
   const config = { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 20, handoffHours: 12 }, businessHours: '10am to 7pm' };
   const deps = { state: new State(null), openwa, config, log: () => {} };
-  await handleEvent(msg('Please tell me the minimum order quantity', '919822200003@c.us'), deps);
+  await handleEvent(msg('Which is MOQ sir', '919822200003@c.us'), deps);
   assert.match(out[0].t, /share the minimum order quantity/);
   assert.ok(out.some((o) => o.c === '919999900000@c.us' && /Customer asked/.test(o.t)));
 });

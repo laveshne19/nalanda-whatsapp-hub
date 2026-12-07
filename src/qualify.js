@@ -198,4 +198,4 @@ function finish(meta, lead = '') {
   return { text, meta, done: true, big, summary: summary(meta) };
 }
 
-module.exports = { start, step, parse, summary, finish, PRODUCT_WORDS, NEED_WORDS, BIG_ORDER };
+module.exports = { ASKS_Q, start, step, parse, summary, finish, PRODUCT_WORDS, NEED_WORDS, BIG_ORDER };
