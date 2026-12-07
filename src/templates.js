@@ -143,6 +143,12 @@ const T = {
       'Sure sir, I have let our team know, they will get back to you here soon.',
     ]) + (hours ? ` Our hours: ${hours}.` : ''),
 
+  proofReceived: (seed) =>
+    v(seed, [
+      'Got the photo sir, thank you. I have shared it with our team along with your message, they will check and reply here soon.',
+      'Received sir, thanks. I have passed this to our team with your earlier message, they will look into it and get back to you here.',
+    ]),
+
   support: () =>
     'Sorry for the trouble sir, thank you for telling us. I have passed this to our support team with your message, ' +
     'they will reply here soon. If you have the order number or a photo of the problem, please send it here.',

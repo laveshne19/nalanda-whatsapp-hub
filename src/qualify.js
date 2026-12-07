@@ -23,7 +23,8 @@ const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
 
 /** Pull whatever the customer told us out of one message. `asking` is the thing we asked last. */
 function parse(text, asking) {
-  const t = String(text || '').trim();
+  // product specs such as "140 watt" or "5000 mAh" are not a budget or a quantity
+  const t = String(text || '').trim().replace(/\b\d[\d,.]*\s*(watts?|w|mah|gb|tb|mm|cm|inch(es)?|hz|db|hrs?|hours?|mins?|minutes?)\b/gi, ' ');
   const out = {};
 
   const money =
@@ -32,7 +33,8 @@ function parse(text, asking) {
     t.match(/\b([\d,]+(?:\.\d+)?)\s*(k|thousand|lakh|lac)?\s*(?:rs|rupees|per\s*(?:piece|pc|unit)|each|\/-)/i);
   if (money) {
     const v = scale(num(money[1]), money[2]);
-    if (v >= 20) out.budget = v;
+    // a price quoted next to a discount ask is the listed price on our website, not what they want to spend
+    if (v >= 20 && !/\b(discount|best\s+price|final\s+price|special|lower|less|kam)\b/i.test(t)) out.budget = v;
   }
 
   const qtyMatch =
@@ -121,13 +123,15 @@ function nextAsks(meta) {
 }
 
 // A customer who is asking something (catalogue, rate, minimum order) wants an answer, not more questions.
-const ASKS_Q = /\b(catalog(ue)?s?|brochure|price\s?list|rates?|prices?|pricing|moq|minimum|min\.?\s*(qty|quantity|order)|discount|credit|payment|gst|warranty|delivery|dispatch|kitne|kya\s+rate)\b|\?/i;
+const ASKS_Q = /\b(catalog(ue)?s?|brochure|price\s?list|rates?|prices?|pricing|moq|minimum|min\.?\s*(qty|quantity|order)|discount|credit|payment|gst|warranty|delivery|dispatch|kitne|kya\s+rate|available|availability|in\s+stock|best\s+price)\b|\?/i;
 
 function questionLead(body) {
   const t = String(body || '');
   const what = [];
   if (/\b(catalog(ue)?s?|brochure|price\s?list)\b/i.test(t)) what.push('the catalogue');
-  if (/\b(rates?|prices?|pricing|kitne|discount)\b/i.test(t)) what.push('the rates');
+  if (/\b(discount|best\s+price|final\s+price)\b/i.test(t)) what.push('the best price they can do');
+  else if (/\b(rates?|prices?|pricing|kitne)\b/i.test(t)) what.push('the rates');
+  if (/\b(available|availability|in\s+stock|stock)\b/i.test(t)) what.push('the availability');
   if (/\b(moq|minimum|min\.?\s*(qty|quantity|order))\b/i.test(t)) what.push('the minimum order quantity');
   if (/\b(delivery|dispatch)\b/i.test(t)) what.push('the delivery time');
   if (!what.length) return 'Sure sir, I am passing this to our team, they will reply here shortly.';
@@ -150,7 +154,8 @@ function askedAnswer(meta, body) {
 function start(body, source) {
   const have = parse(body, null);
   const meta = { source: source || 'text', have, asked: [], turns: 0, pics: 1, first: String(body || '').slice(0, 200) };
-  if (meta.source === 'text' && !Object.keys(have).length && ASKS_Q.test(body)) return askedAnswer(meta, body);
+  // someone asking about price, discount, stock or terms wants that answered, not "how many pieces" first
+  if (meta.source === 'text' && ASKS_Q.test(body) && (!have.qty || /\b(discount|best\s+price|rate|price|available|availability)\b/i.test(body))) return askedAnswer(meta, body);
   const asks = nextAsks(meta);
   let text = OPENERS[meta.source] || OPENERS.text;
   if (meta.source === 'voice') text += 'Could you please type what you are looking for, how many pieces you need and roughly what budget you have in mind? Then I can help you quickly.';

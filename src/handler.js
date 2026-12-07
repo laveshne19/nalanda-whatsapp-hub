@@ -40,6 +40,9 @@ const AUTOMATED = [
   /\bservice\s+ticket\b/i,
   /\b(otp|one[- ]time\s+password)\b/i,
   /\brider\s+has\s+(picked|delivered)\b/i,
+  // courier and logistics notices (pickup scheduled, rider on the way), payment app receipts, profile report mails
+  /\b(pickup|pick-up)\s+(is\s+)?(scheduled|booked|confirmed)\b|\bkeep\s+your\s+shipment\s+ready\b|\brider\b[^.\n]{0,60}\b(out\s+for\s+pickup|will\s+reach\s+you)\b|\bshipments?\s+(is|are)?\s*packed\s+and\s+ready\b/i,
+  /\bmoney\s+sent\b|\bupgrade\s+to\s+the\s+paytm\b|\bpaid\s+successfully\b|\bwe\s+checked\s+your\s+google\s+profile\b/i,
   /\b(udgam|rbi)\b/i,
   // Another business pitching its own products to us (suppliers, brands, agencies) is not a customer.
   /\b(we are|we're|this is|i am|i'm)\b[^.\n]{0,60}\b(brand|manufacturer|supplier|agency|company|startup|exporter|vendor)\b/i,
@@ -124,6 +127,15 @@ async function handleEvent(payload, deps) {
   if (!textual && !body) {
     // pictures, voice notes and documents: read what is in them first, then carry on as if the customer had typed it
     const seen = await readIncoming(deps, chatId, data);
+    // a picture from someone who just wrote about an order or a problem is proof for that, not a new product enquiry
+    const lastI = state.data.lastIntent && state.data.lastIntent[chatId];
+    if (lastI && now - lastI.at < 24 * HOUR && ['support', 'human', 'cancel', 'tracking', 'invoice', 'order_status'].includes(lastI.intent) && !/(ptt|audio|voice)/.test(data.type || '')) {
+      const label = seen.text ? (seen.kind === 'photo' ? `looks like: ${seen.text}` : `it says: ${seen.text.replace(/\s+/g, ' ').slice(0, 250)}`) : 'no readable text';
+      return reply(deps, chatId, T.proofReceived(chatId), 'proof', now, {
+        handoff: { kind: `Photo or file for their ${lastI.intent} message (${label})`, phone, body: lastI.body || '' },
+        startHandoff: true,
+      });
+    }
     if (seen.text) {
       const openP = state.peekPending(chatId, now);
       const kindP = /^(document)$/.test(data.type || '') ? 'document' : 'picture';
@@ -143,6 +155,11 @@ async function handleEvent(payload, deps) {
   }
 
   const { intent, orderNumber } = classify(body);
+  if (['support', 'human', 'cancel', 'tracking', 'invoice', 'order_status'].includes(intent)) {
+    state.data.lastIntent = state.data.lastIntent || {};
+    state.data.lastIntent[chatId] = { intent, at: now, body: body.slice(0, 200) };
+    state._save();
+  }
 
   if (intent === 'opt_out') {
     state.setOptOut(chatId, true);

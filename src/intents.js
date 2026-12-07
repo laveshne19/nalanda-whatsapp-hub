@@ -8,6 +8,10 @@ const { PRODUCT_WORDS, NEED_WORDS } = require('./qualify');
 const ORDER_NO_PREFIXED = /(?:#|order\s*(?:no\.?|number|id)?\s*[:\-]?\s*)(\d{3,8})\b/i;
 const ORDER_NO_BARE = /\b(\d{3,8})\b/;
 
+// a number followed by one of these is a spec or a price, never an order number ("140 watt", "5000 mah", "Rs 4999")
+const SPEC_AFTER = /^\s*(watts?|w\b|mah|gb|tb|mm|cm|inch(es)?|hz|db|hrs?|hours?|mins?|minutes?|rs\b|rupees?|\/-|pcs|pieces?|units?|nos\b)/i;
+const MONEY_BEFORE = /(?:₹|rs\.?|inr|rupees?)\s*$/i;
+
 function extractOrderNumber(text) {
   const t = String(text || '');
   const prefixed = t.match(ORDER_NO_PREFIXED);
@@ -16,8 +20,19 @@ function extractOrderNumber(text) {
   // so a 10 digit phone number is never mistaken for an order number.
   const digitsOnly = t.replace(/[\s\-+]/g, '');
   if (/^\d{9,}$/.test(digitsOnly)) return null;
-  const bare = t.match(ORDER_NO_BARE);
-  return bare ? bare[1] : null;
+  const words = t.trim().split(/\s+/).length;
+  const re = new RegExp(ORDER_NO_BARE.source, 'g');
+  let m;
+  while ((m = re.exec(t))) {
+    const after = t.slice(m.index + m[0].length);
+    const before = t.slice(0, m.index);
+    if (SPEC_AFTER.test(after) || MONEY_BEFORE.test(before)) continue;
+    // inside a longer sentence a number is usually a model or a price (Rockerz 550), unless the sentence is about an order
+    // (real order numbers are 7 or 8 digits on the shop now, so short numbers in a long sentence are skipped)
+    if (words > 6 && (m[1].length < 7 || !/\b(order|track|awb|status|id)\b/i.test(t))) continue;
+    return m[1];
+  }
+  return null;
 }
 
 const MENU_DIGIT = { 1: 'tracking', 2: 'order', 3: 'bulk', 4: 'human' };
@@ -25,7 +40,7 @@ const MENU_DIGIT = { 1: 'tracking', 2: 'order', 3: 'bulk', 4: 'human' };
 const RE = {
   optOut: /^\s*(stop|unsubscribe|opt[\s-]?out|band\s+karo)\s*[.!]?\s*$/i,
   optIn: /^\s*(start|subscribe)\s*[.!]?\s*$/i,
-  human: /\b(human|agent|representative|executive|real person|call me|speak to|talk to|complaint|refund|baat\s+karni)\b/i,
+  human: /\b(human|agent|representative|executive|real person|call me|speak to|talk to|complaint|refund|baat\s+karni|automated|owner|manager|unblock|contact\s+(number|no)|number\s+dijiye|call\s+kar(o|na|iye)|phone\s+kar(o|na|iye))\b/i,
   invoice: /\b(invoice|bill|gst\s*bill|tax\s*invoice|receipt|pakka\s*bill)\b/i,
   billingOnly: /\b(billing|bill\s*(of\s*)?(lading|payment))\b/i,
   cancel: /\bcancel(l?ation|led)?\b|\bcancel\s+(kar|karo|karna)\b/i,
@@ -39,7 +54,7 @@ const RE = {
   orderStatus:
     /\b(is|has|was|were|are)\b[^.?!]{0,40}\border\b[^.?!]{0,40}\b(confirm(ed)?|placed|received|accepted|go(ne)?\s+through)\b|\bconfirm(ed|ation)?\b[^.?!]{0,40}\border\b|\border\b[^.?!]{0,40}\bconfirm(ed|ation)?\b|\b(placed|made)\s+an?\s+order\b/i,
   support:
-    /\b(not working|doesn'?t work|stopped working|not charging|defective|damaged|broken|warranty|repair|replace(ment)?|how to (install|use|connect|pair|set\s?up|fix)|installation|return)\b/i,
+    /\b(not working|doesn'?t work|stopped working|not charging|defective|damaged|broken|warranty|repair|replace(ment)?|exchange|how to (install|use|connect|pair|set\s?up|fix)|installation|return|wrong\s+(colou?r|product|item|package|size|model|piece)|(colou?r|size)\s+(change|exchange|galat)|galat|kharab|kharaab|band\s+ho\s+gaya|nahi\s+(chal|aaya|aya|mila|pahuncha)|not\s+(received|delivered|arrived)|(didn'?t|did\s+not|have\s+not|haven'?t)\s+(receive|get)|missing|product\s+(nahi|abhi\s+tak))\b/i,
 };
 
 /**
@@ -59,6 +74,8 @@ function classify(text) {
   if (RE.invoice.test(t) && !RE.billingOnly.test(t) && !/\b(bulk|wholesale|quotation|quote|dealer|distributor|\d+\s*(pcs|pieces|units|nos))\b/i.test(t)) return { intent: 'invoice', orderNumber };
   if (RE.trackingStrong.test(t)) return { intent: 'tracking', orderNumber };
   if (RE.support.test(t)) return { intent: 'support', orderNumber };
+  // payment mode questions need the team (COD depends on the order and the pin code)
+  if (/\b(cash\s+on\s+delivery|c\.?o\.?d\.?)\b/i.test(t) && !orderNumber) return { intent: 'human', orderNumber: null };
   if (RE.orderStatus.test(t)) return { intent: 'order_status', orderNumber };
   if (RE.bulk.test(t)) return { intent: 'bulk', orderNumber: null };
   if (RE.trackingWeak.test(t)) return { intent: 'tracking', orderNumber };
