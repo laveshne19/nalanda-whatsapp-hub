@@ -408,9 +408,9 @@ test('machine messages are ignored and never answered', async () => {
 test('a customer asking how to install gets a proper support reply, and your team is told', async () => {
   const { deps, sent, state } = setup();
   await handleEvent(msg('How to install'), deps);
-  assert.match(to(sent, CUSTOMER)[0].text, /passed this to our support team/);
-  assert.match(to(sent, OWNER)[0].text, /^\[Support or return request\]/);
-  assert.equal(state.handoffActive(CUSTOMER, T0), true);
+  assert.match(to(sent, CUSTOMER)[0].text, /someone will call|call you/);
+  assert.match(to(sent, CUSTOMER)[0].text, /Which brand/);
+  assert.match(to(sent, OWNER)[0].text, /^\[Support or return request/);
 });
 
 test('a plain hello still gets the menu', async () => {

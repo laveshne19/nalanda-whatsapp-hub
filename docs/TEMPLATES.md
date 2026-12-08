@@ -13,13 +13,13 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Customer says hi or hello**
 
-> Hi sir, tell me how I can help you.
+> Hi sir, how may I help you?
 
 ## Order tracking
 
 **Customer asks for tracking without an order number**
 
-> Sure, I will check. Please send the order number sir, like #1234.
+> Sure sir, please send your order number, like #1234.
 
 **Order shipped, with courier and tracking number**
 
@@ -38,7 +38,7 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Order number not found**
 
-> Sir, I am not able to find order #1234. Please check the number once and send it again, or tell me and our team will look into it.
+> I cannot see order #1234 sir. Please check the number again. If it is correct, tell me and our team will help you.
 
 **Message is from a different phone than the order (privacy)**
 
@@ -86,7 +86,7 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **Customer asks for a person, or complaint or refund**
 
-> Okay sir, I have let our team know. They will reply here soon. Our hours: 10am to 7pm, Monday to Saturday.
+> Sure sir, I have let our team know, they will get back to you here soon. Our hours: 10am to 7pm, Monday to Saturday.
 
 ## Bulk, wholesale and corporate gifting
 
@@ -101,7 +101,7 @@ The bot stays silent on anything it does not clearly understand. Your team answe
 
 **After the customer sends the details**
 
-> Okay sir, noted. Our team will get back to you here shortly.
+> Thanks sir for the details, noted. Someone from our team will reply here shortly.
 
 ## Website enquiries (Get quote form)
 

@@ -80,10 +80,28 @@ test('a photo right after an order question is treated as proof, not a new produ
   assert.doesNotMatch(t, /how many pieces|budget/i);
 });
 
-test('after a complaint the team has the chat and a later photo is passed to them quietly', async () => {
+test('after a branded complaint the team has the chat and a later photo is passed to them quietly', async () => {
   const { sent, deps } = setup();
-  await handleEvent(msg('Wrong colour received', '919811100004@c.us'), deps);
+  await handleEvent(msg('boAt Airdopes wrong colour received', '919811100004@c.us'), deps);
   const before = sent.length;
   await handleEvent(msg('', '919811100004@c.us', 'image'), deps);
   assert.equal(sent.slice(before).filter((s) => s.c === '919811100004@c.us').length, 0);
+});
+
+test('complaint with a brand gets one message with that brand service link and the team is told', async () => {
+  const { sent, deps } = setup();
+  await handleEvent(msg('My boAt Airdopes stopped working, need warranty', '919811100005@c.us'), deps);
+  const t = sent.find((s) => s.c === '919811100005@c.us').t;
+  assert.match(t, /someone will call/i);
+  assert.match(t, /warrantyboatlifestyled2d/);
+  assert.ok(sent.some((s) => s.c === '919999900000@c.us'), 'staff alerted');
+});
+
+test('complaint without a brand asks which brand, then sends the link', async () => {
+  const { sent, deps } = setup();
+  await handleEvent(msg('Wrong colour received', '919811100006@c.us'), deps);
+  assert.match(sent.find((s) => s.c === '919811100006@c.us').t, /Which brand/i);
+  await handleEvent(msg('Noise', '919811100006@c.us'), deps);
+  const mine = sent.filter((s) => s.c === '919811100006@c.us');
+  assert.match(mine[mine.length - 1].t, /help\.gonoise\.com/);
 });

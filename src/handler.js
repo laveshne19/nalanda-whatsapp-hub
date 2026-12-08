@@ -3,6 +3,7 @@ const { readMedia } = require('./readmedia');
 const catalogue = require('./catalogue');
 const { pickVariant: v2 } = require('./humanize');
 const { classify, extractOrderNumber } = require('./intents');
+const brands = require('./brands');
 const { T, orderStatus, staffNote, leadNew, leadAlert } = require('./templates');
 const { lookupOrder, findRecentOrderByPhone, phoneKey } = require('./shopify');
 const leads = require('./leads');
@@ -226,11 +227,20 @@ async function handleEvent(payload, deps) {
         handoff: { kind: 'Needs a person', phone, body },
         startHandoff: true,
       });
-    case 'support':
-      return reply(deps, chatId, T.support(), intent, now, {
-        handoff: { kind: 'Support or return request', phone, body },
-        startHandoff: true,
+    case 'support': {
+      // one message: we pass it on and someone will call, plus the brand's own service route (or ask which brand)
+      const brand = brands.find(`${body} ${(state.data.lastBrandHint && state.data.lastBrandHint[chatId]) || ''}`);
+      if (brand) {
+        return reply(deps, chatId, `${T.supportNote(chatId)} ${brands.line(brand)}`, intent, now, {
+          handoff: { kind: `Support or return request (${brand.name})`, phone, body },
+          startHandoff: true,
+        });
+      }
+      state.setPending(chatId, 'support_brand', 24 * HOUR, now, { first: body.slice(0, 200) });
+      return reply(deps, chatId, `${T.supportNote(chatId)} ${brands.ASK}`, intent, now, {
+        handoff: { kind: 'Support or return request (brand not known yet)', phone, body },
       });
+    }
     case 'cancel':
       return handleCancel({ deps, chatId, phone, body, orderNumber, now });
     case 'order_status':
@@ -348,6 +358,19 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
     if (['human', 'cancel', 'opt_out'].includes(intent) || (intent === 'tracking' && /#/.test(body))) return null;
     state.clearPending(chatId);
     return sendCatalogue({ deps, chatId, phone, body: `${(pending.meta && pending.meta.first) || ''} ${body}`.trim(), shown: body, now });
+  }
+
+  if (pending.kind === 'support_brand') {
+    const b = brands.find(body);
+    if (!b || ['cancel', 'opt_out'].includes(intent)) {
+      state.clearPending(chatId);
+      return null;
+    }
+    state.clearPending(chatId);
+    return reply(deps, chatId, brands.line(b), 'support_brand', now, {
+      handoff: { kind: `Customer says the brand is ${b.name}`, phone, body: `${(pending.meta && pending.meta.first) || ''} | brand: ${b.name}` },
+      startHandoff: true,
+    });
   }
 
   if (pending.kind === 'qualify') {

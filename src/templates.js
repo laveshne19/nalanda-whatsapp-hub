@@ -149,6 +149,12 @@ const T = {
       'Received sir, thanks. I have passed this to our team with your earlier message, they will look into it and get back to you here.',
     ]),
 
+  supportNote: (seed) =>
+    v(seed, [
+      'Sorry for the trouble sir. I have noted this and passed it to our team, someone will call you in a while.',
+      'Sorry about this sir. I have forwarded your query to our team, someone will call you shortly.',
+    ]),
+
   support: () =>
     'Sorry for the trouble sir, thank you for telling us. I have passed this to our support team with your message, ' +
     'they will reply here soon. If you have the order number or a photo of the problem, please send it here.',
