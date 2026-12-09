@@ -38,8 +38,8 @@ function readBody(req, limit) {
 }
 
 /** Build the request handler. Exported so tests can run it on a throwaway port. */
-function createServer({ config, state, openwa, fetchImpl, log = console.log, cloud, giftingClient, payClient, humanize }) {
-  const deps = { config, state, openwa, fetchImpl, log, cloud, giftingClient, humanize: humanize !== undefined ? humanize : config.humanDelay ? createHumanizer() : null };
+function createServer({ config, state, openwa, fetchImpl, log = console.log, cloud, giftingClient, gifting2Client, payClient, humanize }) {
+  const deps = { config, state, openwa, fetchImpl, log, cloud, giftingClient, gifting2Client, humanize: humanize !== undefined ? humanize : config.humanDelay ? createHumanizer() : null };
 
   return http.createServer(async (req, res) => {
     const send = (code, text) => {
@@ -51,7 +51,7 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
 
     // Team inbox web app
     if (req.url === '/app' || req.url.startsWith('/app/') || req.url.startsWith('/app?')) {
-      if (await handleApp(req, res, { config, state, clients: { main: openwa, gifting: giftingClient, pay: payClient }, log })) return;
+      if (await handleApp(req, res, { config, state, clients: { main: openwa, gifting: giftingClient, gifting2: gifting2Client, pay: payClient }, log })) return;
     }
 
     // Website enquiry form (server to server, e.g. a Netlify function). Off unless LEADS_SECRET is set.
@@ -126,7 +126,7 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
         const n = directory.load(state, j.entries);
         return send(200, `ok ${n}`);
       }
-      const clientFor = { hub: openwa, pay: payClient, gifting: giftingClient };
+      const clientFor = { hub: openwa, pay: payClient, gifting: giftingClient, gifting2: gifting2Client };
       const okMsg = (m) => m && typeof m.chat === 'string' && /@(c|g)\.us$/.test(m.chat) && typeof m.text === 'string' && m.text.length > 0 && m.text.length <= 3800 && config.staffUpdates.allow && config.staffUpdates.allow.includes(m.chat) && clientFor[m.session || 'hub'];
       if (!j || !Array.isArray(j.messages) || !j.messages.length || j.messages.length > 10 || !j.messages.every(okMsg)) return send(400, 'bad messages');
       send(200, 'ok');
@@ -175,7 +175,8 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
     }
 
     const isGifting = req.url === '/webhook/openwa-gifting' && config.gifting;
-    if (req.method !== 'POST' || (req.url !== '/webhook/openwa' && !isGifting)) return send(404, 'not found');
+    const isGifting2 = req.url === '/webhook/openwa-gifting2' && config.gifting2;
+    if (req.method !== 'POST' || (req.url !== '/webhook/openwa' && !isGifting && !isGifting2)) return send(404, 'not found');
 
     let raw;
     try {
@@ -205,6 +206,12 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
       handleEvent(payload, gdeps).catch((e) => log(`[gifting] handler error: ${e.message}`));
       return;
     }
+    if (isGifting2) {
+      const g2 = gifting2Client || createClient(config.gifting2);
+      const g2deps = { ...deps, channel: 'gifting', line: 'gifting2', openwa: cloudCh.facade({ cloud: g2, openwa, config }) };
+      handleEvent(payload, g2deps).catch((e) => log(`[gifting2] handler error: ${e.message}`));
+      return;
+    }
     handleEvent(payload, deps).catch((e) => log(`[handler] error: ${e.message}`));
   });
 }
@@ -215,9 +222,10 @@ if (require.main === module) {
   const openwa = createClient(config.openwa);
   const log = console.log;
   const giftingForServer = config.gifting ? createClient(config.gifting) : null;
+  const gifting2ForServer = config.gifting2 ? createClient(config.gifting2) : null;
   const payForServer = config.payOpenwa ? createClient(config.payOpenwa) : null;
   const humanize = config.humanDelay ? createHumanizer() : null; // one shared pacer, so no two chats get a reply in the same second
-  const server = createServer({ config, state, openwa, giftingClient: giftingForServer, payClient: payForServer, humanize });
+  const server = createServer({ config, state, openwa, giftingClient: giftingForServer, gifting2Client: gifting2ForServer, payClient: payForServer, humanize });
   server.listen(config.port, '0.0.0.0', () => log(`[hub] listening on ${config.port}`));
 
   // Check the Shopify credentials now, so a typo shows up in the logs at start, not on a customer's order.
@@ -257,9 +265,21 @@ if (require.main === module) {
       .catch((e) => log(`[gifting] could not register webhook automatically: ${e.message}`));
   }
 
+  // The second gifting number (giftingsolutions.in) gets its own webhook address too.
+  if (gifting2ForServer && config.hubWebhookUrl) {
+    const events = config.staffReplyPauses ? ['message.received', 'message.sent'] : ['message.received'];
+    retry(() => gifting2ForServer.ensureWebhook({ url: config.hubWebhookUrl.replace(/\/webhook\/openwa$/, '/webhook/openwa-gifting2'), secret: config.webhookSecret, events }), {
+      tries: 20,
+      delayMs: 15000,
+      onRetry: (n, e) => log(`[gifting2] OpenWA not ready yet (${e.message}), trying again (${n}/19)`),
+    })
+      .then((r) => log(`[gifting2] webhook ${r.created ? 'registered' : 'already present'} in OpenWA`))
+      .catch((e) => log(`[gifting2] could not register webhook automatically: ${e.message}`));
+  }
+
   // Once a minute: send the daily report when due, and make sure unanswered leads reach a person.
   const payClient = config.payOpenwa ? createClient(config.payOpenwa) : null;
-  const deps = { config, state, openwa, payClient, log, humanize, giftingClient };
+  const deps = { config, state, openwa, payClient, log, humanize, giftingClient, gifting2Client: gifting2ForServer };
   const giftingDeps = giftingClient ? { ...deps, channel: 'gifting', openwa: cloudCh.facade({ cloud: giftingClient, openwa, config }) } : null;
   const tick = () => {
     maybeSendDailyReport(deps).catch((e) => log(`[report] ${e.message}`));

@@ -72,7 +72,7 @@ main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
 <div class="send"><textarea id="txt" rows="1" placeholder="Type your reply"></textarea><button id="snd" aria-label="Send">&#10148;</button></div></section>
 </div>
 <script>
-var LINES=[["gifting","Gifting"],["main","Main"],["pay","Payments"]];
+var LINES=[["gifting","Gifting"],["gifting2","Gifting 2"],["main","Main"],["pay","Payments"]];
 var FILTERS=[["all","All"],["unread","Unread"],["customer","Customers"],["new","New"],["group","Groups"]];
 var line="gifting",chat=null,cur=null,filt="all",all=[],timer=null,lastSig="";
 var COLORS=["#0f8a64","#2563eb","#9333ea","#db2777","#ea580c","#0891b2","#65a30d","#b45309","#475569"];

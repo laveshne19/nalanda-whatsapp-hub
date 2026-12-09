@@ -12,7 +12,7 @@ const gifting = require('./gifting');
 const { via } = require('./channels');
 const relay = require('./relay');
 const SITE_RX = /giftingsolutions\.in|corporategiftingindia\.co/i;
-const siteOf = (deps, chatId) => (deps.state.data.giftSite && deps.state.data.giftSite[chatId]) || '';
+const siteOf = (deps, chatId) => (deps.state.data.giftSite && deps.state.data.giftSite[chatId]) || (deps.line === 'gifting2' ? 'giftingsolutions.in' : '');
 const chatModule = (deps) => (deps.channel === 'gifting' ? gifting : qualify);
 const { buildInvoicePdf } = require('./invoice');
 const { buildReport, leadsText } = require('./report');
@@ -289,7 +289,7 @@ async function relayReply(data, body, deps, ownerChat, now) {
   const alert = relay.parseAlert(data.quotedMessage.body);
   if (!alert) return null;
   const made = relay.compose(body);
-  const client = alert.gifting && deps.giftingClient ? deps.giftingClient : deps.openwa;
+  const client = alert.gifting2 && deps.gifting2Client ? deps.gifting2Client : alert.gifting && deps.giftingClient ? deps.giftingClient : deps.openwa;
   if (made.unclear) {
     await sendDirect(deps, ownerChat, `I could not turn that into a message for +${alert.phone}. Please swipe-reply to the same alert again and type the exact words you want me to send.`);
     return { action: 'relay_unclear' };

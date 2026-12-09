@@ -6,8 +6,8 @@ const { handleEvent } = require('../src/handler');
 const { State } = require('../src/state');
 
 test('alerts are recognised, other messages are not', () => {
-  assert.deepEqual(relay.parseAlert('[Corporate gifting lead] from +22585952861: x [Source: corporategiftingindia.co, customer wrote on WhatsApp +91 91155 13366.]'), { phone: '22585952861', gifting: true });
-  assert.deepEqual(relay.parseAlert('[Needs a person] from +917302761279: hi [Source: WhatsApp +91 91151 13331, Nalanda Enterprises.]'), { phone: '917302761279', gifting: false });
+  assert.deepEqual(relay.parseAlert('[Corporate gifting lead] from +22585952861: x [Source: corporategiftingindia.co, customer wrote on WhatsApp +91 91155 13366.]'), { phone: '22585952861', gifting: true, gifting2: false });
+  assert.deepEqual(relay.parseAlert('[Needs a person] from +917302761279: hi [Source: WhatsApp +91 91151 13331, Nalanda Enterprises.]'), { phone: '917302761279', gifting: false, gifting2: false });
   assert.equal(relay.parseAlert('hello from +9199999999999'), null);
 });
 

@@ -146,7 +146,7 @@ async function handleApp(req, res, ctx) {
   if (!cookieOk(config, req.headers.cookie)) return json(401, { ok: false, error: 'Please log in' }), true;
 
   const line = url.searchParams.get('line') || '';
-  const clientFor = (l) => (l === 'main' ? clients.main : l === 'gifting' ? clients.gifting : l === 'pay' ? clients.pay : null);
+  const clientFor = (l) => (l === 'main' ? clients.main : l === 'gifting' ? clients.gifting : l === 'gifting2' ? clients.gifting2 : l === 'pay' ? clients.pay : null);
 
   try {
     if (req.method === 'GET' && p === '/app/api/chats') {

@@ -93,6 +93,12 @@ function fromEnv(env = process.env) {
       (env.GIFTING_OPENWA_KEY || '').trim() && (env.GIFTING_SESSION_ID || '').trim()
         ? { baseUrl: need('OPENWA_URL'), apiKey: env.GIFTING_OPENWA_KEY.trim(), sessionId: env.GIFTING_SESSION_ID.trim() }
         : null,
+    // The second gifting number (giftingsolutions.in): same rules as the first, its own OpenWA session.
+    // Its key defaults to the main key, which can use every session on this OpenWA.
+    gifting2:
+      (env.GIFTING2_SESSION_ID || '').trim() && ((env.GIFTING2_OPENWA_KEY || '').trim() || (env.OPENWA_API_KEY || '').trim())
+        ? { baseUrl: need('OPENWA_URL'), apiKey: ((env.GIFTING2_OPENWA_KEY || '').trim() || env.OPENWA_API_KEY.trim()), sessionId: env.GIFTING2_SESSION_ID.trim() }
+        : null,
     payments: {
       groupId: (env.PAYMENTS_GROUP_ID || '').trim() || null,
       everyMinutes: Number(env.PAYMENTS_EVERY_MINUTES || 30),

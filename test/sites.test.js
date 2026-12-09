@@ -81,3 +81,19 @@ test('main number: gadgets or accessories, talk first, then the catalogue (deale
   const docs2 = out.slice(out2).filter((o) => o.startsWith('D:'));
   assert.equal(docs2.length, 2);
 });
+
+test('second gifting line: alerts name giftingsolutions.in and the second number, and a hello gets the same greeting', async () => {
+  const out = [];
+  const openwa = { sendText: async (c, t) => { out.push({ c, t }); return { messageId: 'g2' + out.length }; }, history: async () => [] };
+  const config = { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 10, handoffHours: 12 }, businessHours: '10am to 7pm' };
+  const deps = { state: new State(null), openwa, config, channel: 'gifting', line: 'gifting2', log: () => {} };
+  await handleEvent(msg('Hi'), deps);
+  assert.match(out[0].t, /how (may|can) I help/i);
+  await handleEvent(msg('need 100 steel bottles budget 400 each'), deps);
+  await handleEvent(msg('any good brand is fine'), deps);
+  const alert = out.find((o) => o.c === '919999900000@c.us');
+  assert.ok(alert, 'staff got an alert');
+  assert.match(alert.t, /giftingsolutions\.in/);
+  assert.match(alert.t, /91155 13336/);
+  assert.doesNotMatch(alert.t, /91155 13366/);
+});
