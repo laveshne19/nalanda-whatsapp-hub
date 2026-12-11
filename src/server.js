@@ -4,6 +4,9 @@ const { fromEnv } = require('./config');
 const { State } = require('./state');
 const { createClient, verifySignature } = require('./openwa');
 const { handleEvent, intakeLead } = require('./handler');
+const { maybeSendDigest } = require('./alerts');
+const boatlist = require('./boatlist');
+const { maybeSendBoatList } = boatlist;
 const { maybeSendDailyReport, sweepLeads, followUpLeads } = require('./report');
 const { maybeSendShipments } = require('./shipments');
 const { scanBacklog } = require('./backlog');
@@ -106,7 +109,7 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
     }
 
     // Signed calls from the office job (same secret as the daily target messages): directory of known parties, and send-now.
-    if (req.method === 'POST' && (req.url === '/report/directory' || req.url === '/report/send-now')) {
+    if (req.method === 'POST' && (req.url === '/report/directory' || req.url === '/report/send-now' || req.url === '/report/boat-list')) {
       if (!config.staffUpdates || !config.staffUpdates.secret) return send(404, 'not found');
       let raw;
       try {
@@ -120,6 +123,11 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
         j = JSON.parse(raw.toString('utf8'));
       } catch {
         return send(400, 'bad json');
+      }
+      if (req.url === '/report/boat-list') {
+        if (!j || typeof j.text !== 'string' || j.text.length < 50 || j.text.length > 40000) return send(400, 'bad list');
+        const n = boatlist.store(state, j.text);
+        return send(200, `ok ${n}`);
       }
       if (req.url === '/report/directory') {
         if (!j || !Array.isArray(j.entries) || j.entries.length > 8000) return send(400, 'bad directory');
@@ -282,6 +290,8 @@ if (require.main === module) {
   const deps = { config, state, openwa, payClient, log, humanize, giftingClient, gifting2Client: gifting2ForServer };
   const giftingDeps = giftingClient ? { ...deps, channel: 'gifting', openwa: cloudCh.facade({ cloud: giftingClient, openwa, config }) } : null;
   const tick = () => {
+    maybeSendDigest(deps).catch((e) => log(`[digest] ${e.message}`));
+    maybeSendBoatList(deps).catch((e) => log(`[boatlist] ${e.message}`));
     maybeSendDailyReport(deps).catch((e) => log(`[report] ${e.message}`));
     sweepLeads(deps).catch((e) => log(`[sweep] ${e.message}`));
     scanBacklog(deps).catch((e) => log(`[backlog] ${e.message}`));

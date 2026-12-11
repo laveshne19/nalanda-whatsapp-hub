@@ -94,7 +94,7 @@ test('complaint with a brand gets one message with that brand service link and t
   const t = sent.find((s) => s.c === '919811100005@c.us').t;
   assert.match(t, /someone will call/i);
   assert.match(t, /warrantyboatlifestyled2d/);
-  assert.ok(sent.some((s) => s.c === '919999900000@c.us'), 'staff alerted');
+  assert.ok(!sent.some((s) => s.c === '919999900000@c.us'), 'complaints are not sent to the owner');
 });
 
 test('complaint without a brand asks which brand, then sends the link', async () => {

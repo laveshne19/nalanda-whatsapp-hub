@@ -17,6 +17,7 @@ const chatModule = (deps) => (deps.channel === 'gifting' ? gifting : qualify);
 const { buildInvoicePdf } = require('./invoice');
 const { buildReport, leadsText } = require('./report');
 const { notifyStaff, sendDirect } = require('./notify');
+const { alertStaff } = require('./alerts');
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -337,7 +338,7 @@ async function forwardFollowUp(deps, chatId, phone, body, data, now) {
   f.n += 1;
   state._save();
   const who = phone || String(chatId).split('@')[0];
-  await notifyStaff(deps, `[Follow-up] from +${who}: ${String(text).slice(0, 400)}${via(deps, chatId)}`);
+  await alertStaff(deps, `[Follow-up] from +${who}: ${String(text).slice(0, 400)}${via(deps, chatId)}`, { force: true });
 }
 
 // ---------------------------------------------------------------- pending answers
@@ -736,14 +737,14 @@ async function intakeLead(input, deps) {
     lead.status = kind === 'hot' || kind === 'warm' ? 'needs_call' : kind;
     state.bump(`lead_${kind}`, now);
     state.saveLead(lead);
-    await notifyStaff(deps, leadAlert(lead, kind));
+    await alertStaff(deps, leadAlert(lead, kind), { force: true, line: 'Website forms' });
   } else if (!started) {
     lead.status = 'needs_call';
     state.saveLead(lead);
-    await notifyStaff(deps, `${leadNew(lead)} I could not message them on WhatsApp, please call.`);
+    await alertStaff(deps, `${leadNew(lead)} I could not message them on WhatsApp, please call.`, { force: true, line: 'Website forms' });
   } else {
     state.saveLead(lead);
-    if (config.leads.notifyOnCreate) await notifyStaff(deps, leadNew(lead));
+    if (config.leads.notifyOnCreate) await alertStaff(deps, leadNew(lead), { force: true, line: 'Website forms' });
   }
   return { ok: true, ref: lead.ref, whatsapp: started };
 }
@@ -774,15 +775,19 @@ async function reply(deps, chatId, text, intent, now, opts = {}) {
   }
   state.bump('replied', now);
   if (opts.startHandoff) state.startHandoff(chatId, config.limits.handoffHours * HOUR, now);
-  if (opts.startHandoff && opts.staffText) {
-    state.data.followUp = state.data.followUp || {};
-    state.data.followUp[chatId] = { until: now + 24 * HOUR, n: 0 };
-  }
   if (opts.handoff || opts.startHandoff) state.bump('handoff', now);
-  if (opts.staffText) {
-    await notifyStaff(deps, opts.staffText + (opts.noVia ? '' : via(deps, chatId)));
-  } else if (opts.handoff) {
-    await notifyStaff(deps, staffNote(opts.handoff.kind, `+${opts.handoff.phone || 'unknown'}`, opts.handoff.body) + via(deps, chatId));
+  const alertText = opts.staffText
+    ? opts.staffText + (opts.noVia ? '' : via(deps, chatId))
+    : opts.handoff
+      ? staffNote(opts.handoff.kind, `+${opts.handoff.phone || 'unknown'}`, opts.handoff.body) + via(deps, chatId)
+      : null;
+  if (alertText) {
+    const kindText = opts.handoff ? opts.handoff.kind : (opts.staffText.match(/^\[([^\]]*)\]/) || [])[1] || '';
+    const result = await alertStaff(deps, alertText, { kind: kindText });
+    if (opts.startHandoff && opts.staffText && result !== 'skipped') {
+      state.data.followUp = state.data.followUp || {};
+      state.data.followUp[chatId] = { until: now + 24 * HOUR, n: 0 };
+    }
   }
   log(`[reply] ${intent} -> ${maskPhone(chatId)}`);
   return { action: 'replied', intent };

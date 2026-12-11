@@ -54,8 +54,8 @@ test('tracking from a different phone gets the plain status only, and staff are 
   await handleEvent(msg('track #1234', { from: '918000000000@c.us' }), deps);
   assert.match(sent[0].text, /Order #1234 has been shipped/);
   assert.ok(!/privacy/.test(sent[0].text));
-  assert.match(sent[1].text, /status sent to a different phone/);
-  assert.equal(sent[1].chatId, '919999900000@c.us');
+  // tracking questions are no longer sent to the owner
+  assert.equal(sent.length, 1);
 });
 
 test('tracking without an order number asks for it', async () => {
@@ -97,7 +97,7 @@ test('human request pauses the bot for the handoff window', async () => {
   assert.match(sent[0].text, /10am to 7pm/);
   const r = await handleEvent(msg('anyone there'), deps);
   assert.equal(r.action, 'human_handling');
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 1); // complaints are not sent to the owner any more
 });
 
 test('handoff expires after the window', async () => {
@@ -107,7 +107,7 @@ test('handoff expires after the window', async () => {
   const later = t0 + 13 * 3600 * 1000;
   const r = await handleEvent(msg('hi'), { ...deps, now: () => later });
   assert.equal(r.action, 'replied');
-  assert.ok(sent.length >= 3);
+  assert.ok(sent.length >= 2);
 });
 
 test('STOP opts out of broadcasts, START opts back in', async () => {
@@ -150,7 +150,7 @@ test('a picture gets a human question about what they need, and staff hear about
   assert.match(sent[0].text, /how many pieces/i);
   assert.match(sent[0].text, /budget/i);
   assert.doesNotMatch(sent[0].text, /(passed this|let our team know)/);
-  assert.match(sent[1].text, /^\[Customer sent a picture, asked what they need\]/);
+  assert.equal(sent.length, 1); // a small retail picture enquiry is not sent to the owner
 });
 
 test('two pictures in a row get one question, not two', async () => {

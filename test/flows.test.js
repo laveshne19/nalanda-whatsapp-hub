@@ -410,7 +410,7 @@ test('a customer asking how to install gets a proper support reply, and your tea
   await handleEvent(msg('How to install'), deps);
   assert.match(to(sent, CUSTOMER)[0].text, /someone will call|call you/);
   assert.match(to(sent, CUSTOMER)[0].text, /Which brand/);
-  assert.match(to(sent, OWNER)[0].text, /^\[Support or return request/);
+  assert.equal(to(sent, OWNER).length, 0); // complaints stay in the inbox, not on the owner's WhatsApp
 });
 
 test('a plain hello still gets the menu', async () => {

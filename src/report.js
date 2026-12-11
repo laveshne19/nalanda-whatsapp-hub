@@ -3,6 +3,7 @@ const { istDate, istHour, istPretty } = require('./util');
 const { leadAlert, T } = require('./templates');
 const { summary } = require('./leads');
 const { notifyStaff, sendDirect } = require('./notify');
+const { alertStaff } = require('./alerts');
 
 const MIN = 60 * 1000;
 const HOUR_MS = 60 * MIN;
@@ -88,7 +89,7 @@ async function sweepLeads(deps) {
     if (lead.stale && !lead.staleAlerted && (lead.alertTries || 0) < MAX_TRIES && now - (lead.alertAt || 0) >= RETRY_GAP_MS) {
       lead.alertTries = (lead.alertTries || 0) + 1;
       lead.alertAt = now;
-      const ok = await notifyStaff(deps, leadAlert(lead, 'stale'));
+      const ok = (await alertStaff(deps, leadAlert(lead, 'stale'), { force: true, line: 'Website forms' })) !== 'skipped';
       if (ok) {
         lead.staleAlerted = true;
         alerted += 1;
