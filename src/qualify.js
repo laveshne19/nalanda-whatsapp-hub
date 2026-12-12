@@ -1,4 +1,5 @@
 'use strict';
+const { stripUrls } = require('./util');
 
 // A short, friendly chat that finds out what a customer actually needs (product, how many, budget,
 // purpose, city) before a person takes over. Rule based, like the rest of the hub: nothing a customer
@@ -24,7 +25,7 @@ const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
 /** Pull whatever the customer told us out of one message. `asking` is the thing we asked last. */
 function parse(text, asking) {
   // product specs such as "140 watt" or "5000 mAh" are not a budget or a quantity
-  const t = String(text || '').trim().replace(/\b\d[\d,.]*\s*(watts?|w|mah|gb|tb|mm|cm|inch(es)?|hz|db|hrs?|hours?|mins?|minutes?)\b/gi, ' ');
+  const t = stripUrls(text).trim().replace(/\b\d[\d,.]*\s*(watts?|w|mah|gb|tb|mm|cm|inch(es)?|hz|db|hrs?|hours?|mins?|minutes?)\b/gi, ' ');
   const out = {};
 
   const money =
@@ -183,6 +184,8 @@ function step(meta, body) {
 
   if (!Object.keys(got).length && ASKS_Q.test(body)) return askedAnswer(meta, body);
 
+  meta.misses = Object.keys(got).length ? 0 : (meta.misses || 0) + 1;
+  if (meta.misses >= 2) return finish(meta, 'Sorry sir, I am not able to follow this properly. ');
   const asks = nextAsks(meta);
   if (asks.length === 0 || meta.asked.length >= MAX_ASKS || meta.turns >= MAX_TURNS) {
     return finish(meta, acknowledge(got, meta.have));

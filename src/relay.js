@@ -14,6 +14,29 @@ function parseAlert(quotedBody) {
   return { phone: m[1], gifting: /corporategiftingindia\.co|giftingsolutions\.in|91155 13366|91155 13336/i.test(t), gifting2: /91155 13336/.test(t) };
 }
 
+/**
+ * A swipe-reply to the combined message. It lists customers as "2. +91... (Gifting 1) what they said"; the reply starts with
+ * the number ("2 yes sir, I will send the link"). With a single customer in the list no number is needed.
+ * Returns null when the quoted message is not a combined message, { needIndex: true } when it is not clear who is meant.
+ */
+function parseCombined(quotedBody, replyText) {
+  const q = String(quotedBody || '');
+  if (!/swipe-reply to this message|Combined update from|came in between 8 PM and 10 AM/i.test(q)) return null;
+  const rows = [...q.matchAll(/^\s*(\d+)\.\s+\+(\d{8,15})\s+\(([^)]+)\)/gm)];
+  if (!rows.length) return null;
+  const t = String(replyText || '').trim();
+  let row = null;
+  let text = t;
+  const m = /^#?(\d{1,2})\s*[.:)\-]?\s+([\s\S]+)$/.exec(t);
+  if (m) {
+    row = rows.find((r) => Number(r[1]) === Number(m[1])) || null;
+    if (row) text = m[2];
+  }
+  if (!row && rows.length === 1) row = rows[0];
+  if (!row) return { needIndex: true };
+  return { phone: row[2], gifting: /Gifting/i.test(row[3]), gifting2: /Gifting 2/i.test(row[3]), text };
+}
+
 const cap = (s) => s.replace(/^\s*(\S)/, (c) => c.toUpperCase());
 const endMark = (s, q = false) => (/[.?!]$/.test(s) ? s : s + (q ? '?' : '.'));
 
@@ -73,4 +96,4 @@ function compose(input) {
   return { text: `Hello sir. ${out.join(' ')}` };
 }
 
-module.exports = { parseAlert, compose };
+module.exports = { parseAlert, parseCombined, compose };

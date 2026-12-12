@@ -166,8 +166,9 @@ test('lead: someone who clicked by mistake is closed without bothering the sales
   const out = await intakeLead(form(), deps);
   await handleEvent(msg('sorry clicked by mistake', { from: LEAD_CHAT }), deps);
   assert.match(to(sent, LEAD_CHAT)[1].text, /No problem Asha/);
-  assert.match(to(sent, OWNER)[1].text, /Not interested/);
-  assert.ok(!/CALL/.test(to(sent, OWNER)[1].text));
+  // not worth a message of its own: it waits for the combined message
+  assert.equal(to(sent, OWNER).length, 1);
+  assert.ok(state.data.digest.some((d) => /Not interested/.test(d.text) && d.tier === 'other'));
   assert.equal(state.getLead(out.ref).status, 'closed');
 });
 
@@ -176,7 +177,8 @@ test('lead: one piece buyer is sent to the website', async () => {
   await intakeLead(form({ product: 'Air fryer' }), deps);
   await handleEvent(msg('only one piece', { from: LEAD_CHAT }), deps);
   assert.match(to(sent, LEAD_CHAT)[1].text, /order directly at https:\/\/www\.nalandaenterprises\.com/);
-  assert.match(to(sent, OWNER)[1].text, /Single piece/);
+  assert.equal(to(sent, OWNER).length, 1);
+  assert.ok(deps.state.data.digest.some((d) => /Single piece/.test(d.text)));
 });
 
 test('lead: complete form is graded immediately and confirmed', async () => {

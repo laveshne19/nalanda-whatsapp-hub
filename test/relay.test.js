@@ -67,7 +67,10 @@ test('after a lead is handed over, more messages from the customer reach the sta
   const ev = (body, n) => ({ event: 'message.received', idempotencyKey: 'f' + n, data: { id: 'f' + n, from: '919812345678@c.us', body, type: 'chat', isGroup: false } });
   await handleEvent(ev('Need 100 Samsung A17 phones, budget 14000, Larah no', 1), deps);
   const before = sent.length;
-  await handleEvent(ev('also 50 more of the A16 please', 2), deps);
-  assert.equal(sent.length, before + 1);
-  assert.match(sent[sent.length - 1].t, /\[Follow-up\] from \+919812345678: also 50 more of the A16/);
+  await handleEvent(ev('can you also share the colour options', 2), deps);
+  assert.equal(sent.length, before, 'a small follow-up is not sent on its own');
+  assert.ok(state.data.digest.some((d) => /\[Follow-up\] from \+919812345678: can you also share the colour options/.test(d.text)));
+  await handleEvent(ev('also 50 pcs more of the A16 please', 3), deps);
+  assert.equal(sent.length, before + 1, 'a bulk follow-up is');
+  assert.match(sent[sent.length - 1].t, /\[Follow-up\] from \+919812345678: also 50 pcs more of the A16/);
 });

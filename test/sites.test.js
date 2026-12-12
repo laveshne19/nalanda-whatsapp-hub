@@ -74,7 +74,7 @@ test('main number: gadgets or accessories, talk first, then the catalogue (deale
   await handleEvent(msg('earbuds and chargers', '919822200005@c.us'), deps);
   const docs = out.filter((o) => o.startsWith('D:'));
   assert.deepEqual(docs, ['D:Nalanda_Category_Catalogue_MRP_List_Oct2026.pdf']);
-  assert.ok(out.some((o) => /Catalogue sent/.test(o)));
+  assert.ok(deps.state.data.digest.some((d) => /Catalogue sent/.test(d.text)), 'goes into the combined message');
 
   const out2 = out.length;
   await handleEvent(msg('send me earbuds catalogue with dealer rates', '919822200006@c.us'), deps);

@@ -45,4 +45,9 @@ async function retry(fn, { tries = 12, delayMs = 15000, onRetry = () => {}, slee
   throw lastError;
 }
 
-module.exports = { istDate, istHour, istPretty, clean, retry };
+/** Links carry tracking codes full of digits. Keep only the product name from the address, so "wave-sigma-smartwatch" still counts. */
+function stripUrls(text) {
+  return String(text || '').replace(/(?:https?:\/\/|www\.)[^\s/]+\/?(?:[^\s?#]*\/)?([^\s/?#]*)[^\s]*/gi, (m, seg) => ' ' + String(seg || '').replace(/[-_]+/g, ' ').replace(/\d+/g, ' ') + ' ');
+}
+
+module.exports = { istDate, istHour, istPretty, clean, retry, stripUrls };

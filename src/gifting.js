@@ -7,6 +7,7 @@
 // hands a clear summary to the team. Wording rule: sounds like a person from the shop, no em dashes.
 
 const { pickVariant: v } = require('./humanize');
+const { stripUrls } = require('./util');
 
 const MAX_ASKS = 8;
 const MAX_TURNS = 7;
@@ -191,7 +192,7 @@ function parseCompany(t) {
 
 /** Everything we can read out of one message. `asking` is the thing we asked last. */
 function parse(text, asking) {
-  const t = String(text || '').trim();
+  const t = stripUrls(text).trim();
   const out = {};
 
   const items = parseItems(t);
@@ -363,6 +364,7 @@ function summary(meta) {
   if (h.city) bits.push(`city: ${h.city}`);
   if (h.date) bits.push(`needed: ${h.date}`);
   if (h.exact) bits.push(`product preference: ${h.exact}`);
+  if (h.askedAvail) bits.push('asked if it is available');
   if (h.locationAsked) bits.push('asked for our shop location, please send the pin');
   if (h.branding) bits.push(`gifts ${h.branding}`);
   if (h.company) bits.push(`company: ${h.company}`);
@@ -504,6 +506,13 @@ function step(meta, body) {
   const ack = acknowledge(got, meta);
   const asks = nextAsks(meta);
   const heard = Object.keys(got).length > 0;
+  // two messages in a row that we could not make sense of: stop quizzing the customer, a person will take it from here
+  if (!heard && !ans && /\b(available|availability|in stock|stock|milega|mil jayega|hai kya)\b/i.test(body)) {
+    meta.have.askedAvail = true;
+    return finish(meta, meta.lang === 'hi' ? 'Zaroor sir, availability hamari team se check karwa leta hoon. ' : 'Sure sir, let me have our team check the availability. ');
+  }
+  meta.misses = heard || ans ? 0 : (meta.misses || 0) + 1;
+  if (meta.misses >= 2) return finish(meta, meta.lang === 'hi' ? 'Sorry sir, main ye theek se samajh nahi paaya. ' : 'Sorry sir, I am not able to follow this properly. ');
   if (asks.length === 0 || asked.length >= MAX_ASKS || meta.turns >= MAX_TURNS) return finish(meta, (ans ? ans.text + ' ' : '') + ack);
   const lead = (ans ? ans.text + ' ' : '') + (ack || (!heard && !ans ? (meta.lang === 'hi' ? 'Sorry sir, samajh nahi aaya. ' : meta.turns % 2 ? 'Sorry sir, I did not get that. ' : 'Sorry sir, please say that once more. ') : ''));
   return { text: lead + composeAsk(meta, asks), meta, done: false };

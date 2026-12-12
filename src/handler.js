@@ -17,7 +17,7 @@ const chatModule = (deps) => (deps.channel === 'gifting' ? gifting : qualify);
 const { buildInvoicePdf } = require('./invoice');
 const { buildReport, leadsText } = require('./report');
 const { notifyStaff, sendDirect } = require('./notify');
-const { alertStaff } = require('./alerts');
+const { alertStaff, isBulky } = require('./alerts');
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -50,9 +50,18 @@ const AUTOMATED = [
   /\b(we are|we're|this is|i am|i'm)\b[^.\n]{0,60}\b(brand|manufacturer|supplier|agency|company|startup|exporter|vendor)\b/i,
   /\bour\s+(\w+\s+){0,2}(range|collection|catalogue|catalog)\s+(covers|includes|has|offers|consists)\b/i,
 ];
+// Another company's chatbot (JioMart, banks, apps) answering with its own menu or promotion. Once a number does this, the bot stays
+// out of that chat for good, otherwise the two machines keep answering each other.
+const BOT_MENU = [
+  /\bgreat\s+to\s+have\s+you\s+here\b|\bhere.?s\s+what.?s\s+waiting\s+for\s+you\b/i,
+  /\bpick\s+a\s+topic\b|\btyping\s+a\s+number\s+below\b|\bback\s+to\s+main\s+menu\b|\bmain\s+menu\b[\s\S]{0,40}\b\d\.\s/i,
+  /\bopted\s+out\s+from\s+receiving\b|\bre-?subscribe\s+to\s+notifications\b|\bto\s+(stop|unsubscribe)\b[^.\n]{0,40}\b(reply|type|send)\b|\b(reply|type|send)\s+stop\b/i,
+  /\bit\s+seems\s+like\s+you.?re\s+looking\s+for\b|\bjiomart\b|\bthis\s+is\s+an?\s+(automated|auto[- ]generated)\b|\bdo\s+not\s+reply\s+to\s+this\b/i,
+];
+const looksBotMenu = (body) => BOT_MENU.some((re) => re.test(String(body || '')));
 function looksAutomated(body) {
   const t = String(body || '');
-  return t.length > 800 || AUTOMATED.some((re) => re.test(t));
+  return t.length > 800 || looksBotMenu(t) || AUTOMATED.some((re) => re.test(t));
 }
 
 const isOwner = (config, phone) =>
@@ -75,6 +84,9 @@ async function handleEvent(payload, deps) {
     const ours = (data.id && state.isBotMessage(data.id)) || state.wasBotText(chat, data.body, now);
     if (config.staffReplyPauses && chat && !data.isGroup && data.kind !== 'group' && !ours) {
       state.startHandoff(chat, config.limits.handoffHours * HOUR, now);
+      state.data.humanReplied = state.data.humanReplied || {};
+      state.data.humanReplied[chat] = now;
+      state._save();
       state.bump('staff_replies', now);
       return { action: 'handoff_by_staff' };
     }
@@ -110,8 +122,39 @@ async function handleEvent(payload, deps) {
     if (out) return out;
   }
 
+  // a number we have decided is another company's chatbot, or a chat that started ping-ponging: no answers, no alerts
+  const mutedUntil = state.data.muted && state.data.muted[chatId];
+  if (mutedUntil && mutedUntil > now) {
+    state.bump('automated', now);
+    return { action: 'ignored_muted' };
+  }
+  // business templates and buttons arrive as an "unknown" message with no text: that is never a customer typing to us
+  if (data.type === 'unknown' && !body.trim()) {
+    state.bump('automated', now);
+    return { action: 'ignored_unsupported' };
+  }
+  // the same longer message three times within half an hour is a machine, not a person
+  if (body.trim().length >= 12) {
+    const key = body.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 80);
+    state.data.lastIn = state.data.lastIn || {};
+    const seen = (state.data.lastIn[chatId] || []).filter((x) => now - x.at < 30 * 60000);
+    seen.push({ key, at: now });
+    state.data.lastIn[chatId] = seen.slice(-6);
+    if (seen.filter((x) => x.key === key).length >= 3) {
+      state.data.muted = state.data.muted || {};
+      state.data.muted[chatId] = now + 12 * HOUR;
+      state._save();
+      state.bump('automated', now);
+      return { action: 'ignored_automated' };
+    }
+  }
   if (looksAutomated(body)) {
     state.bump('automated', now);
+    if (looksBotMenu(body)) {
+      state.data.muted = state.data.muted || {};
+      state.data.muted[chatId] = now + 30 * 24 * HOUR;
+      state._save();
+    }
     return { action: 'ignored_automated' };
   }
 
@@ -126,6 +169,10 @@ async function handleEvent(payload, deps) {
   if (deps.channel === 'gifting' && (await isKnownContact(deps, chatId, now))) return { action: 'known_contact' };
 
   const textual = !data.type || data.type === 'chat' || data.type === 'text';
+  if (textual && body.trim() && /^[\s?!.,]+$/.test(body)) {
+    state.bump('silent', now); // "?" on its own: they are waiting for the answer to the last thing, not asking something new
+    return { action: 'silent' };
+  }
   if (!textual && !body) {
     // pictures, voice notes and documents: read what is in them first, then carry on as if the customer had typed it
     const seen = await readIncoming(deps, chatId, data);
@@ -287,9 +334,19 @@ async function ownerCommand(body, deps, chatId, now) {
 
 /** The reply the owner typed under a lead alert goes to that customer. */
 async function relayReply(data, body, deps, ownerChat, now) {
-  const alert = relay.parseAlert(data.quotedMessage.body);
-  if (!alert) return null;
-  const made = relay.compose(body);
+  let alert = relay.parseAlert(data.quotedMessage.body);
+  let typed = body;
+  if (!alert) {
+    const c = relay.parseCombined(data.quotedMessage.body, body);
+    if (!c) return null;
+    if (c.needIndex) {
+      await sendDirect(deps, ownerChat, 'Which customer is this for? Please swipe-reply to that combined message again and start with the number of the customer, like: 2 yes sir, I will send the link.');
+      return { action: 'relay_unclear' };
+    }
+    alert = c;
+    typed = c.text;
+  }
+  const made = relay.compose(typed);
   const client = alert.gifting2 && deps.gifting2Client ? deps.gifting2Client : alert.gifting && deps.giftingClient ? deps.giftingClient : deps.openwa;
   if (made.unclear) {
     await sendDirect(deps, ownerChat, `I could not turn that into a message for +${alert.phone}. Please swipe-reply to the same alert again and type the exact words you want me to send.`);
@@ -328,17 +385,22 @@ async function forwardFollowUp(deps, chatId, phone, body, data, now) {
   const { state, config } = deps;
   const f = state.data.followUp && state.data.followUp[chatId];
   if (!f || f.until < now || f.n >= 6 || !config.staffChat) return;
+  // the team is already chatting with this customer on the phone and can read every message: nothing to forward
+  const hr = state.data.humanReplied && state.data.humanReplied[chatId];
+  if (hr && now - hr < 24 * HOUR) return;
   const textual = !data.type || data.type === 'chat' || data.type === 'text';
   let text = textual ? body : `(${data.type || 'file'} sent)`;
   if (!textual && !body) {
     const seen = await readIncoming(deps, chatId, data);
     if (seen.text) text = `(${data.type || 'file'} sent, ${seen.kind === 'photo' ? 'looks like' : 'it says'}: ${seen.text.replace(/\s+/g, ' ').slice(0, 300)})`;
   }
-  if (!String(text).trim()) return;
+  if (!String(text).trim() || /^[\s?!.,]+$/.test(String(text))) return;
   f.n += 1;
   state._save();
   const who = phone || String(chatId).split('@')[0];
-  await alertStaff(deps, `[Follow-up] from +${who}: ${String(text).slice(0, 400)}${via(deps, chatId)}`, { force: true });
+  // what a customer says after the team was told goes into the combined message; only a bulk need is sent on its own
+  const msg = `[Follow-up] from +${who}: ${String(text).slice(0, 400)}${via(deps, chatId)}`;
+  await alertStaff(deps, msg, { force: true, tier: isBulky(msg) ? 'bulk' : 'other' });
 }
 
 // ---------------------------------------------------------------- pending answers
@@ -668,7 +730,7 @@ async function finalizeLead(deps, lead, chatId, now) {
   lead.status = kind === 'hot' || kind === 'warm' ? 'needs_call' : kind;
   deps.state.saveLead(lead);
   deps.state.bump(`lead_${kind}`, now);
-  return reply(deps, chatId, T.leadDone(lead, kind), `lead_${kind}`, now, { staffText: leadAlert(lead, kind), noVia: true });
+  return reply(deps, chatId, T.leadDone(lead, kind), `lead_${kind}`, now, { staffText: leadAlert(lead, kind), noVia: true, alertOpts: { force: true, line: 'Website forms', tier: kind === 'hot' || kind === 'warm' ? 'bulk' : 'other' } });
 }
 
 /** The customer tapped the website chat button, so their first message carries the enquiry ref. */
@@ -760,6 +822,200 @@ async function reply(deps, chatId, text, intent, now, opts = {}) {
     state.bump('rate_limited', now);
     return { action: 'rate_limited', intent };
   }
+  // a flood of answers to one chat inside 10 minutes is never a normal conversation: hold back, but never mute a real customer
+  if (!state.allowReply(`${chatId}#burst`, 8, 10 * 60000, now)) {
+    log(`[limit] burst, holding back for ${maskPhone(chatId)}`);
+    state.bump('rate_limited', now);
+    return { action: 'rate_limited', intent };
+  }
+  try {
+    if (deps.humanize) await deps.humanize.beforeSend('x'.repeat(120));
+    const pdf = await buildInvoicePdf(result.order.invoice, config.seller);
+    const sent = await openwa.sendDocument(chatId, pdf.toString('base64'), T.invoiceSent(n, chatId), `Invoice-${n}.pdf`);
+    if (sent && sent.messageId) state.rememberBotMessage(sent.messageId);
+    state.rememberBotText(chatId, T.invoiceSent(n, chatId), now);
+  } catch (e) {
+    log('[invoice] send failed', e.message);
+    return handoffFail(`Invoice request for #${n} (send failed)`);
+  }
+  state.bump('invoice_sent', now);
+  return { action: 'replied', intent: 'invoice' };
+}
+
+// "Is my order confirmed?" Answer only when the order is really in Shopify under the sender's own phone.
+async function handleOrderStatus({ deps, chatId, phone, body, orderNumber, now }) {
+  const { config, state } = deps;
+  if (orderNumber) return handleTracking({ deps, chatId, phone, body, orderNumber, now });
+  const handOff = (kind) =>
+    reply(deps, chatId, T.lookupFailed(), 'order_status', now, { handoff: { kind, phone, body }, startHandoff: true });
+  if (!config.shopify) return handOff('Order confirmation question (lookup off)');
+  let result;
+  try {
+    result = await findRecentOrderByPhone({ shopify: config.shopify, senderPhone: phone, fetchImpl: deps.fetchImpl, now: () => now });
+  } catch (e) {
+    (deps.log || console.error)('[order_status] lookup failed', e.message);
+    return handOff('Order confirmation question (lookup failed)');
+  }
+  if (!result.found) return reply(deps, chatId, T.askOrderNumber(chatId), 'order_status', now);
+  const o = result.order;
+  state.bump('tracking_answered', now);
+  if (o.cancelledAt || SHIPPED.has(o.fulfillmentStatus)) return reply(deps, chatId, orderStatus(o), 'order_status', now);
+  return reply(deps, chatId, T.orderConfirmed(o.name), 'order_status', now);
+}
+
+async function handleCancel({ deps, chatId, phone, body, orderNumber, now }) {
+  const { config, state } = deps;
+  if (!orderNumber) {
+    state.setPending(chatId, 'cancel_ask_number', 15 * MIN, now);
+    return reply(deps, chatId, T.cancelAskNumber(), 'cancel', now);
+  }
+  if (!config.shopify) {
+    return reply(deps, chatId, T.lookupFailed(), 'cancel', now, {
+      handoff: { kind: `Cancellation request for #${orderNumber} (lookup off)`, phone, body },
+      startHandoff: true,
+    });
+  }
+  let result;
+  try {
+    result = await lookup({ deps, orderNumber, phone });
+  } catch (e) {
+    (deps.log || console.error)('[cancel] lookup failed', e.message);
+    return reply(deps, chatId, T.lookupFailed(), 'cancel', now, {
+      handoff: { kind: `Cancellation request for #${orderNumber} (lookup failed)`, phone, body },
+      startHandoff: true,
+    });
+  }
+  if (!result.found) return reply(deps, chatId, T.notFound(orderNumber, chatId), 'cancel', now);
+  if (!result.verified) {
+    state.bump('tracking_unverified', now);
+    return reply(deps, chatId, T.unverified(), 'cancel', now, {
+      handoff: { kind: `Unverified cancellation request for #${orderNumber}`, phone, body },
+    });
+  }
+  const order = result.order;
+  if (order.cancelledAt) return reply(deps, chatId, T.alreadyCancelled(orderNumber), 'cancel', now);
+  if (SHIPPED.has(order.fulfillmentStatus)) {
+    return reply(deps, chatId, T.cannotCancelShipped(orderNumber), 'cancel', now, {
+      handoff: { kind: `Cancellation request for #${orderNumber}, already shipped`, phone, body },
+      startHandoff: true,
+    });
+  }
+  state.setPending(chatId, 'cancel_confirm', 30 * MIN, now, {
+    orderNumber,
+    financialStatus: order.financialStatus || null,
+  });
+  return reply(deps, chatId, T.cancelConfirm(orderNumber), 'cancel', now);
+}
+
+// ---------------------------------------------------------------- website enquiries
+
+async function finalizeLead(deps, lead, chatId, now) {
+  const kind = leads.grade(lead);
+  lead.completed = true;
+  lead.status = kind === 'hot' || kind === 'warm' ? 'needs_call' : kind;
+  deps.state.saveLead(lead);
+  deps.state.bump(`lead_${kind}`, now);
+  return reply(deps, chatId, T.leadDone(lead, kind), `lead_${kind}`, now, { staffText: leadAlert(lead, kind), noVia: true, alertOpts: { force: true, line: 'Website forms', tier: kind === 'hot' || kind === 'warm' ? 'bulk' : 'other' } });
+}
+
+/** The customer tapped the website chat button, so their first message carries the enquiry ref. */
+async function handleLeadArrival({ deps, lead, chatId, now }) {
+  const { state } = deps;
+  if (lead.completed) return reply(deps, chatId, T.leadKnown(lead), 'lead_known', now);
+  lead.chatId = chatId;
+  lead.lastActivity = now;
+  const first = !lead.started;
+  lead.started = true;
+  state.saveLead(lead);
+  if (lead.step === 'done') return finalizeLead(deps, lead, chatId, now);
+  const text = first ? T.leadHello(lead, T.leadAsk(lead.step, lead)) : T.leadNext(lead.step, lead);
+  return reply(deps, chatId, text, 'lead_question', now);
+}
+
+async function handleLeadReply({ deps, lead, chatId, body, intent, now }) {
+  // a plain "hi" is not an answer, just ask the current question again
+  if (intent === 'menu') return reply(deps, chatId, T.leadNext(lead.step, lead), 'lead_question', now);
+  const before = lead.step;
+  leads.applyAnswer(lead, body, now);
+  deps.state.saveLead(lead);
+  if (lead.step === 'done') return finalizeLead(deps, lead, chatId, now);
+  const text = lead.step === before ? T.leadAskAgain(lead.step, lead) : T.leadNext(lead.step, lead);
+  return reply(deps, chatId, text, 'lead_question', now);
+}
+
+/**
+ * A new enquiry from the website form (server to server, already signature checked).
+ * Starts the chat on WhatsApp when allowed, and always makes sure a person hears about it.
+ */
+async function intakeLead(input, deps) {
+  const { state, config } = deps;
+  const now = deps.now ? deps.now() : Date.now();
+  const log = deps.log || (() => {});
+
+  const phone = leads.normalizePhone(input && input.phone);
+  if (!phone) return { ok: false, status: 400, error: 'invalid phone' };
+
+  const dup = state.recentLeadByPhone(phone, now);
+  if (dup) return { ok: true, ref: dup.ref, duplicate: true };
+  if (!state.allowIntake(config.leads.intakePerHour, now)) return { ok: false, status: 429, error: 'too many submissions' };
+
+  const lead = leads.createLead(input, now);
+  state.saveLead(lead);
+  state.bump('lead_new', now);
+
+  let started = false;
+  if (config.leads.proactive && state.allowProactive(config.leads.proactivePerDay, now)) {
+    try {
+      const text = lead.step === 'done' ? T.leadDone(lead, leads.grade(lead)) : T.leadHello(lead, T.leadAsk(lead.step, lead));
+      state.rememberBotText(lead.chatId, text, now);
+      const sent = await deps.openwa.sendText(lead.chatId, text);
+      if (sent && sent.messageId) state.rememberBotMessage(sent.messageId);
+      started = true;
+      lead.started = true;
+    } catch (e) {
+      log(`[lead] WhatsApp send failed for ${maskPhone(lead.phone)}: ${e.message}`);
+      state.bump('send_failed', now);
+    }
+  }
+
+  if (lead.step === 'done') {
+    const kind = leads.grade(lead);
+    lead.completed = true;
+    lead.status = kind === 'hot' || kind === 'warm' ? 'needs_call' : kind;
+    state.bump(`lead_${kind}`, now);
+    state.saveLead(lead);
+    await alertStaff(deps, leadAlert(lead, kind), { force: true, line: 'Website forms' });
+  } else if (!started) {
+    lead.status = 'needs_call';
+    state.saveLead(lead);
+    await alertStaff(deps, `${leadNew(lead)} I could not message them on WhatsApp, please call.`, { force: true, line: 'Website forms' });
+  } else {
+    state.saveLead(lead);
+    if (config.leads.notifyOnCreate) await alertStaff(deps, leadNew(lead), { force: true, line: 'Website forms' });
+  }
+  return { ok: true, ref: lead.ref, whatsapp: started };
+}
+
+// ---------------------------------------------------------------- sending
+
+async function reply(deps, chatId, text, intent, now, opts = {}) {
+  const { state, openwa, config } = deps;
+  const log = deps.log || (() => {});
+
+  if (!state.allowReply(chatId, config.limits.repliesPerChatPerHour, HOUR, now)) {
+    log(`[limit] reply budget reached for ${maskPhone(chatId)}`);
+    state.bump('rate_limited', now);
+    return { action: 'rate_limited', intent };
+  }
+  // more than 4 answers to one chat inside 10 minutes means we may be talking to a machine: pause that chat for an hour
+  if (!state.allowReply(`${chatId}#burst`, 4, 10 * 60000, now)) {
+    state.data.muted = state.data.muted || {};
+    state.data.muted[chatId] = now + 1 * HOUR;
+    state._save();
+    log(`[limit] burst, pausing ${maskPhone(chatId)} for an hour`);
+    state.bump('rate_limited', now);
+    return { action: 'rate_limited', intent };
+  }
   try {
     if (deps.humanize) {
       await deps.humanize.beforeSend(text); // a short typing pause, like a person
@@ -783,7 +1039,7 @@ async function reply(deps, chatId, text, intent, now, opts = {}) {
       : null;
   if (alertText) {
     const kindText = opts.handoff ? opts.handoff.kind : (opts.staffText.match(/^\[([^\]]*)\]/) || [])[1] || '';
-    const result = await alertStaff(deps, alertText, { kind: kindText });
+    const result = await alertStaff(deps, alertText, { kind: kindText, ...(opts.alertOpts || {}) });
     if (opts.startHandoff && opts.staffText && result !== 'skipped') {
       state.data.followUp = state.data.followUp || {};
       state.data.followUp[chatId] = { until: now + 24 * HOUR, n: 0 };
