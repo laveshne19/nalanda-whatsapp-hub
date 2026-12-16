@@ -18,6 +18,7 @@ const { buildInvoicePdf } = require('./invoice');
 const { buildReport, leadsText } = require('./report');
 const { notifyStaff, sendDirect } = require('./notify');
 const { alertStaff, isBulky } = require('./alerts');
+const dealers = require('./dealers');
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -156,6 +157,12 @@ async function handleEvent(payload, deps) {
       state._save();
     }
     return { action: 'ignored_automated' };
+  }
+
+  // a dealer we sent the rate list to: YES gets the list, STOP is honoured, the rest goes to the owner (never the gifting questions)
+  if (deps.channel === 'gifting' && deps.line !== 'gifting2' && state.data.dealers && state.data.dealers[chatId]) {
+    const out = await dealers.handleReply({ deps, chatId, phone, body, data, now });
+    if (out) return out;
   }
 
   // a person is already talking to this customer: stay out of it, whatever they send

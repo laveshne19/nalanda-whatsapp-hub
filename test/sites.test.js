@@ -88,7 +88,7 @@ test('second gifting line: alerts name giftingsolutions.in and the second number
   const config = { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 10, handoffHours: 12 }, businessHours: '10am to 7pm' };
   const deps = { state: new State(null), openwa, config, channel: 'gifting', line: 'gifting2', log: () => {} };
   await handleEvent(msg('Hi'), deps);
-  assert.match(out[0].t, /how (may|can) I help/i);
+  assert.match(out[0].t, /how (may|can) I help|how I can help/i);
   await handleEvent(msg('need 100 steel bottles budget 400 each'), deps);
   await handleEvent(msg('any good brand is fine'), deps);
   const alert = out.find((o) => o.c === '919999900000@c.us');

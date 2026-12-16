@@ -5,6 +5,7 @@ const { State } = require('./state');
 const { createClient, verifySignature } = require('./openwa');
 const { handleEvent, intakeLead } = require('./handler');
 const { maybeSendDigest } = require('./alerts');
+const dealers = require('./dealers');
 const boatlist = require('./boatlist');
 const { maybeSendBoatList } = boatlist;
 const { maybeSendDailyReport, sweepLeads, followUpLeads } = require('./report');
@@ -109,7 +110,7 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
     }
 
     // Signed calls from the office job (same secret as the daily target messages): directory of known parties, and send-now.
-    if (req.method === 'POST' && (req.url === '/report/directory' || req.url === '/report/send-now' || req.url === '/report/boat-list')) {
+    if (req.method === 'POST' && (req.url === '/report/directory' || req.url === '/report/send-now' || req.url === '/report/boat-list' || req.url === '/report/dealer-broadcast' || req.url === '/report/dealer-status')) {
       if (!config.staffUpdates || !config.staffUpdates.secret) return send(404, 'not found');
       let raw;
       try {
@@ -124,6 +125,11 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
       } catch {
         return send(400, 'bad json');
       }
+      if (req.url === '/report/dealer-broadcast') {
+        if (!j || !Array.isArray(j.dealers) || j.dealers.length > 400) return send(400, 'bad dealers');
+        return send(200, `ok ${dealers.load(state, j.dealers)}`);
+      }
+      if (req.url === '/report/dealer-status') return send(200, JSON.stringify(dealers.status(state)));
       if (req.url === '/report/boat-list') {
         if (!j || typeof j.text !== 'string' || j.text.length < 50 || j.text.length > 40000) return send(400, 'bad list');
         const n = boatlist.store(state, j.text);
@@ -292,6 +298,7 @@ if (require.main === module) {
   const tick = () => {
     maybeSendDigest(deps).catch((e) => log(`[digest] ${e.message}`));
     maybeSendBoatList(deps).catch((e) => log(`[boatlist] ${e.message}`));
+    dealers.maybeSendDealerBroadcast(deps).catch((e) => log(`[dealers] ${e.message}`));
     maybeSendDailyReport(deps).catch((e) => log(`[report] ${e.message}`));
     sweepLeads(deps).catch((e) => log(`[sweep] ${e.message}`));
     scanBacklog(deps).catch((e) => log(`[backlog] ${e.message}`));
