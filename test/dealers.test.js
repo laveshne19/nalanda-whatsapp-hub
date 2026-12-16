@@ -86,14 +86,97 @@ test('STOP from a dealer is honoured and that number is never messaged again', a
   assert.match(sent[sent.length - 1].t, /nahi bhejenge/);
 });
 
-test('any other dealer reply is not answered by the bot (no gifting questions), it goes to the owner', async () => {
+test('a model name gets its rate from the list, and the owner is told', async () => {
   const { sent, deps } = setup(IST(12));
   dealers.load(deps.state, LIST.slice(0, 3));
   await dealers.maybeSendDealerBroadcast(deps);
   const chat = '919810000000@c.us';
   const before = sent.length;
-  const r = await handleEvent(msg('Mujhe 200 pcs Airdopes 141 chahiye, kitna discount doge', chat), deps);
-  assert.equal(r.action, 'dealer_reply_forwarded');
-  assert.ok(!sent.slice(before).some((s) => s.c === chat));
-  assert.ok(sent.slice(before).some((s) => s.c === OWNER && /\[Dealer reply\] from \+919810000000/.test(s.t)), 'bulk quantity goes on its own');
+  const r = await handleEvent(msg('Eidos 138 price please', chat), deps);
+  assert.equal(r.action, 'dealer_price_answered');
+  const reply = sent.slice(before).find((s) => s.c === chat);
+  assert.ok(reply && /₹727/.test(reply.t) && /GST/.test(reply.t), 'rate and GST in the reply');
+  assert.doesNotMatch(reply.t, /[–—]/);
+  assert.ok(sent.slice(before).some((s) => s.c === OWNER && /\[Dealer asked a rate/.test(s.t)));
+});
+
+test('a whole range gets the list screenshots when the client can send images', async () => {
+  const { deps } = setup(IST(12));
+  const images = [];
+  deps.giftingClient.sendImage = async (c, b64, cap, fn) => { images.push({ c, fn, bytes: b64.length }); return { messageId: `i${images.length}` }; };
+  dealers.load(deps.state, LIST.slice(0, 3));
+  await dealers.maybeSendDealerBroadcast(deps);
+  const r = await handleEvent(msg('airdopes rates', '919810000000@c.us'), deps);
+  assert.equal(r.action, 'dealer_price_answered');
+  assert.ok(images.length >= 1 && images[0].bytes > 1000);
+});
+
+test('a delivery question is answered for the dealer city', async () => {
+  const { sent, deps } = setup(IST(12));
+  dealers.load(deps.state, [{ phone: '9810000050', name: 'Ravi', market: 'Bangalore SP Road' }]);
+  await dealers.maybeSendDealerBroadcast(deps);
+  const chat = '919810000050@c.us';
+  const r = await handleEvent(msg('delivery kitne din mein hogi', chat), deps);
+  assert.equal(r.action, 'dealer_delivery_answered');
+  assert.match(sent[sent.length - 1].t, /4 din/);
+});
+
+test('something the bot cannot understand gets a holding line and the owner is told exactly what was asked', async () => {
+  const { sent, deps } = setup(IST(12));
+  dealers.load(deps.state, LIST.slice(0, 3));
+  await dealers.maybeSendDealerBroadcast(deps);
+  const chat = '919810000001@c.us';
+  const r = await handleEvent(msg('bhai wo kal wala scheme kya hai', chat), deps);
+  assert.equal(r.action, 'dealer_not_understood');
+  assert.ok(sent.some((s) => s.c === chat && /team se/.test(s.t)));
+  assert.ok(sent.some((s) => s.c === OWNER && /could not understand/.test(s.t) && /scheme/.test(s.t)));
+});
+
+test('an order with a quantity is acknowledged and reaches the owner on its own', async () => {
+  const { sent, deps } = setup(IST(12));
+  dealers.load(deps.state, LIST.slice(0, 3));
+  await dealers.maybeSendDealerBroadcast(deps);
+  const chat = '919810000002@c.us';
+  const r = await handleEvent(msg('order karna hai 200 pcs', chat), deps);
+  assert.equal(r.action, 'dealer_order');
+  assert.ok(sent.some((s) => s.c === OWNER && /\[Dealer wants to order\]/.test(s.t)));
+});
+
+test('quiet dealers get a follow-up after two days, replied ones and STOP ones do not, and a second one later', async () => {
+  const { sent, deps } = setup(IST(12));
+  dealers.load(deps.state, LIST.slice(0, 3));
+  await dealers.maybeSendDealerBroadcast(deps);
+  const sentTo = Object.keys(deps.state.data.dealers);
+  const chatA = sentTo[0];
+  await handleEvent(msg('Yes', sentTo[1]), deps); // got the list
+  const stopChat = sentTo[2];
+  if (stopChat) await handleEvent(msg('stop', stopChat), deps);
+  deps.now = () => IST(12) + 20 * 3600000;
+  assert.equal(dealers.followUpsDue(deps.state, deps.now()).length, 0, 'too early');
+  const later = IST(12, 0, 18) + 3600000; // two days on, inside the window
+  deps.now = () => later;
+  const due = dealers.followUpsDue(deps.state, later).map((x) => x.chatId);
+  assert.ok(due.includes(chatA));
+  assert.ok(!due.includes(stopChat), 'STOP is never followed up');
+  const n = sent.length;
+  await dealers.maybeSendDealerBroadcast(deps);
+  assert.ok(sent.length > n, 'follow-ups went out');
+  assert.ok(sent.slice(n).every((s) => !/[–—]/.test(s.t)));
+  assert.equal(deps.state.data.dealers[chatA].fu, 1);
+  const last = later + 4 * 24 * 3600000;
+  deps.now = () => last;
+  deps.state.data.dealerBroadcast.nextAt = 0;
+  await dealers.maybeSendDealerBroadcast(deps);
+  assert.equal(deps.state.data.dealers[chatA].fu, 2);
+  deps.now = () => last + 10 * 24 * 3600000;
+  assert.equal(dealers.followUpsDue(deps.state, deps.now()).filter((x) => x.chatId === chatA).length, 0, 'only two follow-ups');
+});
+
+test('the intro message has the trust lines and the delivery days', () => {
+  const t = dealers.messageFor('9810000001');
+  assert.match(t, /10 saal/);
+  assert.match(t, /8 saal/);
+  assert.match(t, /Delhi: aaj order, kal delivery/);
+  assert.match(t, /Bangalore: 4 din/);
+  assert.match(t, /Jaipur \/ Rajasthan: 2 se 3 din/);
 });

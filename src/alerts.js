@@ -151,12 +151,18 @@ async function maybeSendDigest(deps) {
   const q = deps.state.data.digest;
   if (!q || !q.length || isOffHours(now)) return false;
   const bulk = q.filter((i) => i.tier === 'bulk');
-  const other = q.filter((i) => i.tier !== 'bulk');
+  const dealerLine = 'Gifting 1 dealers';
+  const dealerItems = q.filter((i) => i.tier !== 'bulk' && i.line === dealerLine); // dealer broadcast replies get their own message
+  const other = q.filter((i) => i.tier !== 'bulk' && i.line !== dealerLine);
   const oldest = Math.min(...q.map((i) => i.at));
   if (!bulk.length && now - oldest < COMBINE_AFTER_MS) return false; // keep collecting, one message an hour
   deps.state.data.digest = []; // taken now, so a slow send is never doubled
   deps.state._save();
   const overnight = bulk.length > 0;
+  if (dealerItems.length) {
+    const lines = dealerItems.map((i, n) => `${n + 1}. ${i.text.replace(/\s*Wrote on 91155 13366\.?$/, '')}`);
+    for (const p of splitParts(['Dealer broadcast update (91155 13366):', '', ...lines].join('\n'))) await notifyStaff(deps, p);
+  }
   if (other.length) {
     const head = overnight ? `Good morning. ${other.length} message${other.length === 1 ? '' : 's'} from customers came in between 8 PM and 10 AM${bulk.length ? `, plus ${bulk.length} bulk enquir${bulk.length === 1 ? 'y' : 'ies'} which follow separately` : ''}:` : 'Combined update from your WhatsApp numbers:';
     for (const p of splitParts(compileOther(other, head).text)) await notifyStaff(deps, p);
