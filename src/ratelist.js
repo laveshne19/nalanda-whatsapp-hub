@@ -62,21 +62,37 @@ function lookup(text) {
 }
 
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
-const stockWord = (q) => (q <= 10 ? `bas ${q} pcs bache hain` : `${q} pcs ready stock`);
+const stockWord = (q, lang = 'hi') => (lang === 'en' ? (q <= 10 ? `only ${q} pcs left` : `${q} pcs in ready stock`) : q <= 10 ? `bas ${q} pcs bache hain` : `${q} pcs ready stock`);
 
-/** The text of the answer for a lookup result. */
-function answerText(res, seed = 0) {
+/** The text of the answer for a lookup result, in Hinglish (lang 'hi') or English (lang 'en'). */
+function answerText(res, seed = 0, lang = 'hi') {
+  const en = lang === 'en';
   if (res.broad) {
+    if (en) {
+      return res.family
+        ? `Sure sir, sending you the screenshot of our full ${FAMILY_CAT[res.family]} range. All rates are per piece, GST included, bulk only, MOQ 1 box. Let me know the models and quantity you need.`
+        : 'Sure sir, there are quite a few options for that, sending you a screenshot of the rates (per piece, GST included, bulk only, MOQ 1 box). Tell me the model and quantity you need.';
+    }
     return res.family
-      ? `Ji sir, ${FAMILY_CAT[res.family]} ki poori range ke rates ka screenshot bhej raha hoon, sab rate per piece aur GST ke saath hain. Jo model chahiye aur kitne pieces, wo bata dijiye.`
-      : 'Ji sir, aapke model ke kaafi options hain, rates ka screenshot bhej raha hoon (per piece, GST ke saath). Jo model chahiye aur kitne pieces, wo bata dijiye.';
+      ? `Ji sir, ${FAMILY_CAT[res.family]} ki poori range ke rates ka screenshot bhej raha hoon, sab rate per piece aur GST ke saath hain, bulk only, MOQ 1 box. Jo model chahiye aur kitna, wo bata dijiye.`
+      : 'Ji sir, aapke model ke kaafi options hain, rates ka screenshot bhej raha hoon (per piece, GST ke saath, bulk only, MOQ 1 box). Jo model chahiye aur kitna, wo bata dijiye.';
   }
-  const rows = res.items.map((i) => `${i.name}: ${inr(i.price)} (${stockWord(i.qty)})`);
+  const rows = res.items.map((i) => `${i.name}: ${inr(i.price)} (${stockWord(i.qty, lang)})`);
   if (res.items.length === 1) {
     const i = res.items[0];
-    return [`Ji sir, ${i.name} ka rate ${inr(i.price)} per piece hai, GST included, ${stockWord(i.qty)}. Kitne pieces chahiye?`, `${i.name} abhi ${inr(i.price)} per piece mein hai, GST ke saath. ${stockWord(i.qty)[0].toUpperCase() + stockWord(i.qty).slice(1)}. Kitne pieces ka plan hai sir?`][seed % 2];
+    if (en) {
+      return [
+        `${i.name} is ${inr(i.price)} per piece, GST included, ${stockWord(i.qty, lang)}. This is a bulk rate, MOQ 1 box. How many boxes do you need?`,
+        `The rate for ${i.name} is ${inr(i.price)} per piece with GST, ${stockWord(i.qty, lang)}. It is bulk pricing, MOQ 1 box. What quantity are you planning, sir?`,
+      ][seed % 2];
+    }
+    return [
+      `Ji sir, ${i.name} ka rate ${inr(i.price)} per piece hai, GST included, ${stockWord(i.qty)}. Ye bulk rate hai, MOQ 1 box. Kitne box chahiye?`,
+      `${i.name} abhi ${inr(i.price)} per piece mein hai, GST ke saath. ${stockWord(i.qty)[0].toUpperCase() + stockWord(i.qty).slice(1)}. Bulk rate hai, MOQ 1 box. Kitna plan hai sir?`,
+    ][seed % 2];
   }
-  return `Ji sir, ye rates hain (per piece, GST included):\n${rows.join('\n')}\nKaunsa model aur kitne pieces chahiye? Quantity bataiye, best rate confirm kar denge.`;
+  if (en) return `These are the rates (per piece, GST included):\n${rows.join('\n')}\nBulk rates, MOQ 1 box. Which model and how many boxes do you need? Give me the quantity and I will confirm the best price.`;
+  return `Ji sir, ye rates hain (per piece, GST included):\n${rows.join('\n')}\nYe bulk rates hain, MOQ 1 box. Kaunsa model aur kitne box chahiye? Quantity bataiye, best rate confirm kar denge.`;
 }
 
 /** The rate-list page images (base64 PNG) a result points to. */

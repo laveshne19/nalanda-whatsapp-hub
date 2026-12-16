@@ -3,7 +3,7 @@
 //   * The intro message goes to dealers a few at a time: 3 or 4, then 10 to 20 minutes of quiet, 10:30 AM to 6:30 PM IST, never Sunday.
 //   * A dealer who writes back is answered like a person from the shop, in Hinglish, after the bot has understood what they asked:
 //     a model name or number gets its rate from the 11 Dec list (plus the list screenshot for a whole range),
-//     a delivery question gets the days for their city, YES gets the full rate list PDF, STOP is honoured at once.
+//     a delivery question gets the days for their city, a plain YES gets a question about what they need (not the list), an outright ask for the full list gets the PDF, STOP is honoured at once.
 //   * What the bot cannot understand is never guessed: the dealer gets a holding line and the owner is told what was asked.
 //   * Dealers who stay quiet get a follow-up after about 2 days and another after 3 more (warehouse photos go along once they are added).
 const fs = require('node:fs');
@@ -33,6 +33,12 @@ const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >
 const chatOf = (phone) => `91${phone}@c.us`;
 const pick = (seed, arr) => arr[hash(seed) % arr.length];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const VIDEO = path.join(ASSETS, 'warehouse.mp4');
+const VIDEO_CAPTION = [
+  'Ye hamare Chandigarh warehouse ki packing ka video hai, ready stock hai. Aur bhi bahut saare items available hain, bulk order ke liye MOQ 1 box.',
+  'Hamare warehouse ki ek jhalak, order ki packing aise hoti hai. Ready stock, aur bhi bahut items available hain. Bulk only, MOQ 1 box.',
+];
 
 const GREETINGS = ['Namaste ji 🙏', 'Namaste sir 🙏', 'Hello ji, namaste 🙏'];
 
@@ -64,14 +70,17 @@ function messageFor(phone) {
     'PB300 Lite Power Bank: ₹694',
     'Type C to C 65W Cable: ₹101',
     '',
-    'Poori rate list chahiye? Bas *YES* likh dijiye, abhi bhej deta hoon. Ya model ka naam likhiye, uska rate bata denge.',
+    '📦 *Ye sirf sample list hai, aur bhi bahut saare items available hain.* Aap apne current buying rate se compare kar sakte hain.',
+    '⚠️ Ye *bulk (wholesale) rates* hain, MOQ 1 box. Sirf wholesalers aur bade retailers ke liye. 1, 2 ya 3 piece ki query na bhejein, single piece nahi dete.',
+    '',
+    'Aap kaunse models dekhte hain aur ek item ki kitni quantity lete hain, bata dijiye, main usi hisaab se best rate bhej dunga. Kisi model ka rate chahiye to naam likh dijiye.',
     '',
     'Messages nahi chahiye to STOP likh dijiye, dobara nahi bhejenge.',
   ].join('\n');
 }
 
 const FOLLOW_UP_QUIET = [
-  'Namaste ji 🙏 Nalanda Enterprises, Chandigarh se. Do din pehle aapko boAt ki wholesale rate list bheji thi. Koi order ka plan ho to bataiye, Delhi mein aaj order par kal delivery ho jaati hai. Rate list chahiye to *YES* likh dijiye.',
+  'Namaste ji 🙏 Nalanda Enterprises, Chandigarh se. Do din pehle aapko boAt ki wholesale rate list bheji thi. Koi order ka plan ho to bataiye, Delhi mein aaj order par kal delivery ho jaati hai. Bulk only, MOQ 1 box. Kaunse models aur kitni quantity chahiye, bata dijiye, rate bhej dunga.',
   'Hello ji, Nalanda Enterprises se. Pichle message mein boAt ke wholesale rates bheje the. Kisi model ka rate ya order ka plan ho to yahin bata dijiye, hum 10 saal se is line mein hain aur ready stock hai.',
 ];
 const FOLLOW_UP_LISTED = [
@@ -140,6 +149,19 @@ function followUpsDue(state, now) {
   return out;
 }
 
+/** The warehouse video that goes with the intro, once. A failure here never undoes the intro. */
+async function sendVideo(deps, chatId, phone, log) {
+  const c = deps.giftingClient;
+  if (!c || !c.sendVideo || !fs.existsSync(VIDEO)) return;
+  try {
+    await sleep(deps.dealerPauseMs != null ? deps.dealerPauseMs : rand(4, 9) * 1000);
+    const s = await c.sendVideo(chatId, fs.readFileSync(VIDEO).toString('base64'), pick(phone, VIDEO_CAPTION), 'Nalanda_Warehouse.mp4');
+    if (s && s.messageId) deps.state.rememberBotMessage(s.messageId);
+  } catch (e) {
+    log(`[dealers] video not sent to ***${String(phone).slice(-4)}: ${e.message}`);
+  }
+}
+
 async function sendFollowUp(deps, { chatId, d, n }, log) {
   const { state } = deps;
   const text = n === 0 ? pick(chatId, d.listSent ? FOLLOW_UP_LISTED : FOLLOW_UP_QUIET) : pick(chatId, FOLLOW_UP_LAST);
@@ -197,6 +219,7 @@ async function maybeSendDealerBroadcast(deps) {
           b.done[d.phone] = Date.now();
           dealers[chatId] = { name: d.name, market: d.market, at: Date.now(), lastOut: Date.now(), fu: 0 };
           bumpToday(b, 'n');
+          await sendVideo(deps, chatId, d.phone, log);
         } catch (e) {
           b.failed[d.phone] = String(e.message || e).slice(0, 80);
           log(`[dealers] could not send to ***${d.phone.slice(-4)}: ${e.message}`);
@@ -236,29 +259,95 @@ async function maybeSendSummary(deps, now) {
 // ---------------------------------------------------------------- what a dealer writes back
 
 const STOP = /\b(stop|unsubscribe|opt\s?out|band\s?kar(o|do|dijiye)?|mat\s?bhej\w*|nahi\s?chahiye|not\s?interested|remove\s+(me|my)|don'?t\s+(message|send|text))\b/i;
-const YES_ONLY = /^\W*(yes+|yeah|yep|y|haan+|han|haa|ha|ji|ji\s*haan|ok|okay|ok\s*sir|sure|send|share|bhejo|bhej\s*do|bhej\s*dijiye|please\s*send|yes\s*please|zaroor|chahiye)\W*$/i;
-const ASKS_LIST = /\b(price\s?list|rate\s?list|full\s?list|(poori|puri)\s*list|list\s*(bhej|send|share|chahiye)|send\s+(me\s+)?(the\s+)?list|catalog(ue)?)\b/i;
+// a plain yes or ok: they are interested, but we first ask what they need before any list goes out
+const YES_ONLY = /^\W*(yes+|yes\s*(sir|ji)|yeah|yep|y|haan+(\s*ji)?|han|haa|ha(\s*ji)?|haji|ji|ji\s*haan|ji\s*sir|ok|okay|ok\s*sir|sure|send|share|bhejo|bhej\s*do|bhej\s*dijiye|please\s*send|yes\s*please|zaroor|chahiye|interested|i\s*am\s*interested|rates?|price|prices?|rate\s*kya\s*hai|price\s*kya\s*hai)\W*$/i;
+// an explicit ask for the whole list, in any language: this one is sent straight away
+const ASKS_LIST = /\b(price\s?list|rate\s?list|full\s?list|complete\s?list|whole\s?list|entire\s?list|(poori|puri|pura|saari|sari|sabhi)\s*(list|items?|products?|models?)|list\s*(bhej|send|share|chahiye|do|dijiye)|send\s+(me\s+)?(the\s+|your\s+|full\s+|complete\s+)?(list|catalog)|share\s+(the\s+|your\s+)?(full\s+|complete\s+)?(list|catalog)|catalog(ue)?|all\s+(the\s+)?(items|products|models)|(sab|sabhi)\s*(items?|products?|models?|kuch)|everything|i\s*want\s*all|want\s*to\s*see\s*all)\b/i;
 const THANKS = /^\W*(thanks?|thank\s*you|thx|dhanyavad|shukriya|ok\s*thanks?|okay\s*thanks?|ok\s*ji|theek\s*hai|thik\s*hai|👍|🙏)\W*$/i;
-const DELIVERY = /\b(deliver\w*|dispatch|shipping|courier|kitne\s*din|kab\s*tak|kab\s*milega|pahunch\w*|transport|freight)\b/i;
-const ORDER = /\b(order|book|confirm|le\s*lunga|le\s*lenge|final|deal)\b|\b\d{2,}\s*(pcs|pieces|piece|nos|units)\b/i;
+const DELIVERY = /\b(deliver\w*|dispatch|shipping|courier|kitne\s*din|kab\s*tak|kab\s*milega|pahunch\w*|transport|freight|how\s*long|how\s*many\s*days)\b/i;
+const ORDER = /\b(order|book|confirm|le\s*lunga|le\s*lenge|final|deal)\b|\b\d{2,}\s*(pcs|pieces|piece|nos|units|box|boxes|carton|cartons)\b/i;
+const SINGLE = /\b(1|2|3|4|5|ek|do|teen|single|one|two|three)\s*(pc|pcs|piece|pieces|unit|units|nos|each)\b|\b(single|1\s*piece|ek\s*piece)\b|\b(1|2|3|one|two|three)\s+each\b/i;
 const QTY = /\b(\d{2,})\s*(pcs|pieces|piece|nos|units)\b/i;
+// after we asked what they need: signs that they buy in bulk
+const BULK_INTENT = /\b(dealer|wholesale\w*|distributor|bulk|boxes|box|cartons?|shop|store|showroom|retail\s*shop|stockist|reseller|trader|business|per\s*item|each\s*item|per\s*model|\d{2,}|hundred|thousand)\b/i;
+const RETAIL_ONLY = /\b(personal|for\s*myself|for\s*me|apne\s*liye|khud\s*ke\s*liye|gift\s*ke\s*liye|ek\s*hi|only\s*one|just\s*one)\b/i;
 
-const CITY = [
-  [/\b(delhi|nehru\s*place|karol\s*bagh|gaffar|ncr|noida|gurgaon|gurugram|ghaziabad|faridabad)\b/i, 'Delhi mein aaj order karenge to kal tak delivery ho jaati hai'],
-  [/\b(jaipur|rajasthan|jodhpur|udaipur|kota|ajmer)\b/i, 'Jaipur aur Rajasthan mein 2 se 3 din lagte hain'],
-  [/\b(bangalore|bengaluru|sp\s*road|chickpet|karnataka)\b/i, 'Bangalore mein 4 din lagte hain'],
-  [/\b(mumbai|grant\s*road|lamington|kalbadevi|bhuleshwar|mangaldas|maharashtra|pune)\b/i, 'Mumbai mein 4 din lagte hain'],
-];
-function deliveryAnswer(text, dealer) {
-  const hit = CITY.find(([re]) => re.test(text)) || CITY.find(([re]) => re.test(dealer.market || ''));
-  if (!hit) return null;
-  return `Ji sir, ${hit[1]}. Dispatch GST bill ke saath hota hai. Kitne pieces aur kaunsa model chahiye?`;
+// Language: reply in the language the dealer wrote in. English messages get English, Hindi or Hinglish gets Hinglish.
+const HI_WORDS = /\b(hai|hain|hoon|kya|kyun|kitna|kitne|kitni|chahiye|chahie|bhej\w*|bata\w*|batao|dijiye|dijie|dena|karo|kar|karna|mujhe|hume|humein|aap|aapka|aapke|ji|haan|nahi|nahin|mein|ko|se|ka|ki|ke|wala|wale|abhi|aaj|kal|bhai|sir\s*ji|milega|milegi|lena|lunga|lenge|rate\s*kya|price\s*kya|kab|kaise|theek|thik|acha|accha|bahut|saare|sab)\b/i;
+const EN_WORDS = /\b(the|is|are|was|what|which|how|when|where|please|pls|need|want|looking|send|share|your|you|can|could|would|do\s+you|have|available|quantity|interested|full|complete|all|items?|kindly|regards|thanks?|thank|hello|hi|dear|stock|delivery|minimum|order|price|prices|rate|rates|list|bulk|wholesale|per|units?|pieces|box|boxes)\b/i;
+function langOf(text, dealer) {
+  const t = String(text || '');
+  if (/[ऀ-ॿ]/.test(t)) return 'hi';
+  const hi = (t.match(new RegExp(HI_WORDS.source, 'gi')) || []).length;
+  const en = (t.match(new RegExp(EN_WORDS.source, 'gi')) || []).length;
+  if (hi === 0 && en >= 1) return 'en';
+  if (en > hi * 2 + 1) return 'en'; // mostly English with at most a stray Hindi word
+  if (hi > 0) return 'hi'; // Hinglish often borrows English nouns (price, list, rate), so any Hindi word means Hinglish
+  return (dealer && dealer.lang) || 'hi';
 }
 
-const HOLD = [
-  'Ji sir, aapka message mil gaya. Main abhi team se confirm karke aapko yahin batata hoon.',
-  'Ji, noted. Ek minute, team se pooch kar aapko yahin reply karta hoon.',
+const T = {
+  stop: { hi: 'Theek hai ji, ab aapko ye messages nahi bhejenge. Dhanyavad 🙏', en: 'Sure, I will not message you again. Thank you.' },
+  hold: {
+    hi: ['Ji sir, dekh leta hoon, abhi batata hoon.', 'Ek minute sir, check karke yahin batata hoon.'],
+    en: ['Let me check this and get back to you shortly, sir.', 'One minute sir, I will check and let you know here.'],
+  },
+  qualify: {
+    hi: [
+      'Ji sir, batayiye aap kaunse models dekh rahe hain aur ek item ki kitni quantity chahiye hogi? Aur aap dealer hain ya retail shop? Taaki main sahi rate bhej sakun. Apne current rate se compare bhi kar lijiye, hamare sab rate GST ke saath hain.',
+      'Haan ji. Pehle ye bata dijiye ki kaun se items chahiye aur ek item ke kitne pieces ka plan hai? Dealer ho ya shop, wo bhi bata dena. Phir main usi hisaab se rate aur list bhej deta hoon. GST sab mein included hai.',
+    ],
+    en: [
+      'Sure sir. Which models are you looking at, and roughly how many units per item? Also let me know if you are a dealer or run a retail shop, so I can quote you properly. Do compare with what you pay now, all our rates include GST.',
+      'Happy to help. Could you tell me which items you need and about how many units of each? And whether you are a wholesaler or a shop, so I send the right rates. Everything is GST included.',
+    ],
+  },
+  listCap: {
+    hi: [
+      'Ji sir, ye hai boAt ki poori rate list, saare rate GST ke saath aur bulk ke hain, MOQ 1 box. Jo model aur quantity chahiye wo bata dijiye, main best rate confirm kar deta hoon.',
+      'Ji, poori list bhej raha hoon, rates GST included hain, bulk only, MOQ 1 box. Model aur quantity bataiye, uska rate main dekh ke bhej deta hoon.',
+    ],
+    en: [
+      'Here is our full boAt rate list, sir. All rates include GST and these are bulk rates, MOQ 1 box. Tell me the models and quantity and I will confirm the best rate.',
+      'Sending the complete list now. Rates include GST, bulk only, MOQ 1 box. Let me know the models and quantity and I will quote you the best price.',
+    ],
+  },
+  listAgain: { hi: 'Ji sir, list upar bhej di thi. Koi model ya quantity bataiye, uska rate bhej deta hoon.', en: 'I sent the list above, sir. Tell me any model or quantity and I will send you the rate.' },
+  single: {
+    hi: [
+      'Sir ye wholesale rate hain, MOQ 1 box ka hota hai. 1, 2 ya 3 piece alag se nahi dete. Box mein quantity chahiye to bataiye, rate bhej deta hoon.',
+      'Ji, hum sirf bulk mein dete hain, MOQ 1 box hai. Single ya 2 3 piece ki supply nahi hoti. Box quantity ke hisaab se rate chahiye to model bata dijiye.',
+    ],
+    en: [
+      'Sir these are wholesale rates and the MOQ is 1 box. We cannot supply 1, 2 or 3 pieces separately. If you need box quantities, tell me the model and I will send the rate.',
+      'We only sell in bulk, sir, MOQ is 1 box, so single pieces or 2 to 3 units are not possible. Tell me the model and box quantity and I will quote you.',
+    ],
+  },
+  order: {
+    hi: 'Ji sir, bahut badiya. Kaunsa model aur kitne box chahiye bata dijiye, main rate aur dispatch confirm karke abhi batata hoon.',
+    en: 'Great sir. Tell me the model and how many boxes, and I will confirm the rate and dispatch details right away.',
+  },
+  delivery: {
+    Delhi: { hi: 'Delhi mein aaj order karenge to kal tak delivery ho jaati hai', en: 'for Delhi, an order placed today is delivered by tomorrow' },
+    Jaipur: { hi: 'Jaipur aur Rajasthan mein 2 se 3 din lagte hain', en: 'Jaipur and Rajasthan take 2 to 3 days' },
+    Bangalore: { hi: 'Bangalore mein 4 din lagte hain', en: 'Bangalore takes 4 days' },
+    Mumbai: { hi: 'Mumbai mein 4 din lagte hain', en: 'Mumbai takes 4 days' },
+    tail: { hi: 'Dispatch GST bill ke saath hota hai. Rate bulk hain, MOQ 1 box. Kaunsa model aur kitne box chahiye?', en: 'Dispatch is with a GST bill. These are bulk rates, MOQ 1 box. Which model and how many boxes do you need?' },
+  },
+};
+
+const CITY = [
+  ['Delhi', /\b(delhi|nehru\s*place|karol\s*bagh|gaffar|ncr|noida|gurgaon|gurugram|ghaziabad|faridabad)\b/i],
+  ['Jaipur', /\b(jaipur|rajasthan|jodhpur|udaipur|kota|ajmer)\b/i],
+  ['Bangalore', /\b(bangalore|bengaluru|sp\s*road|chickpet|karnataka)\b/i],
+  ['Mumbai', /\b(mumbai|grant\s*road|lamington|kalbadevi|bhuleshwar|mangaldas|maharashtra|pune)\b/i],
 ];
+function deliveryAnswer(text, dealer, lang) {
+  const hit = CITY.find(([, re]) => re.test(text)) || CITY.find(([, re]) => re.test(dealer.market || ''));
+  if (!hit) return null;
+  const d = T.delivery[hit[0]][lang];
+  return lang === 'en' ? `Sure sir, ${d}. ${T.delivery.tail.en}` : `Ji sir, ${d}. ${T.delivery.tail.hi}`;
+}
 
 /** How the owner sees a dealer: "from +91... (Name, Market)". */
 const headOf = (who, dealer) => `from +${who} (${dealer.name || 'dealer'}${dealer.market ? `, ${dealer.market}` : ''})`;
@@ -275,6 +364,8 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
   const who = phone || chatId.split('@')[0];
   const head = headOf(who, dealer);
   const log = deps.log || (() => {});
+  const lang = typed ? langOf(typed, dealer) : dealer.lang || 'hi';
+  if (typed && (typed.length > 6 || lang !== 'hi')) dealer.lang = lang;
   dealer.replied = Date.now();
   const tell = (alert, tier) => alertStaff(deps, `${alert} Wrote on 91155 13366.`, { force: true, tier, line: LINE });
   const say = async (text) => {
@@ -284,13 +375,24 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
     if (s && s.messageId) state.rememberBotMessage(s.messageId);
     dealer.lastOut = Date.now();
   };
+  const sendList = async () => {
+    const cap = pick(chatId, T.listCap[lang]);
+    if (deps.humanize) await deps.humanize.beforeSend(cap);
+    state.rememberBotText(chatId, cap, now);
+    const s = await openwa.sendDocument(chatId, fs.readFileSync(PDF.path).toString('base64'), cap, PDF.name);
+    if (s && s.messageId) state.rememberBotMessage(s.messageId);
+    dealer.listSent = Date.now();
+    dealer.lastOut = Date.now();
+    state.bump('dealer_list_sent', now);
+  };
+  const canSendList = openwa.sendDocument && fs.existsSync(PDF.path);
 
   if (typed && STOP.test(typed) && typed.length < 80) {
     state.setOptOut(chatId, true);
     dealer.stopped = Date.now();
     state._save();
     try {
-      await say('Theek hai ji, ab aapko ye messages nahi bhejenge. Dhanyavad 🙏');
+      await say(T.stop[lang]);
     } catch (e) {
       log(`[dealers] stop reply failed: ${e.message}`);
     }
@@ -302,39 +404,34 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
   try {
     // 1. a picture or file: cannot be read here, the owner decides
     if (!typed) {
-      await say(pick(chatId + 'm', HOLD));
+      await say(pick(chatId + 'm', T.hold[lang]));
       state._save();
       await tell(`[Dealer sent a picture or file, I could not read it, please look] ${head}.`, 'bulk');
       return { action: 'dealer_media' };
     }
 
-    // 2. the full list
-    if ((YES_ONLY.test(typed) || ASKS_LIST.test(typed)) && openwa.sendDocument && fs.existsSync(PDF.path)) {
-      if (dealer.listSent) {
-        await say('Ji sir, list upar bhej di thi. Koi model ya quantity bataiye, uska rate bhej dete hain.');
-      } else {
-        const cap = pick(chatId, [
-          'Ji sir, ye hai boAt ki poori rate list, saare rate GST ke saath hain. Kisi model ya quantity ka best rate chahiye to yahin bata dijiye, hamari team aapko wapas message karegi.',
-          'Ji, boAt ki poori list bhej raha hoon, rates GST included hain. Koi model aur quantity bataiye to uska best rate bhej denge.',
-          'Haan ji, ye lijiye poori boAt rate list. Sab rates GST ke saath hain. Jo model chahiye aur kitne pieces, wo yahin likh dijiye, team rate confirm kar degi.',
-        ]);
-        if (deps.humanize) await deps.humanize.beforeSend(cap);
-        state.rememberBotText(chatId, cap, now);
-        const s = await openwa.sendDocument(chatId, fs.readFileSync(PDF.path).toString('base64'), cap, PDF.name);
-        if (s && s.messageId) state.rememberBotMessage(s.messageId);
-        dealer.listSent = Date.now();
-        dealer.lastOut = Date.now();
-      }
-      state.bump('dealer_list_sent', now);
+    // 2. one, two or three pieces: we only sell in bulk
+    if (SINGLE.test(typed) && !/\b\d{2,}\s*(pcs|pieces|piece|nos|units)\b/i.test(typed)) {
+      await say(pick(chatId, T.single[lang]));
+      state.bump('dealer_single_piece', now);
       state._save();
-      await tell(`[Dealer wants the list] ${head}: "${typed.slice(0, 160)}". Full rate list sent.`, 'other');
+      await tell(`[Dealer asked for single pieces, told MOQ is 1 box] ${head}: "${typed.slice(0, 160)}". Nothing needed.`, 'other');
+      return { action: 'dealer_single_piece' };
+    }
+
+    // 3. they asked outright for the whole list: send it
+    if (ASKS_LIST.test(typed) && canSendList) {
+      if (dealer.listSent) await say(T.listAgain[lang]);
+      else await sendList();
+      state._save();
+      await tell(`[Dealer asked for the full list] ${head}: "${typed.slice(0, 160)}". Full rate list sent.`, 'bulk');
       return { action: 'dealer_list_sent' };
     }
 
-    // 3. a model or number: the rate from the list
+    // 4. a model or number: the rate from the list
     const found = ratelist.lookup(typed);
     if (found) {
-      await say(ratelist.answerText(found, hash(chatId)));
+      await say(ratelist.answerText(found, hash(chatId), lang));
       const sendImage = deps.giftingClient && deps.giftingClient.sendImage ? deps.giftingClient.sendImage.bind(deps.giftingClient) : openwa.sendImage;
       if (found.broad && sendImage) {
         for (const img of ratelist.pageImages(found)) {
@@ -351,9 +448,9 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
       return { action: 'dealer_price_answered' };
     }
 
-    // 4. delivery time
+    // 5. delivery time
     if (DELIVERY.test(typed)) {
-      const ans = deliveryAnswer(typed, dealer);
+      const ans = deliveryAnswer(typed, dealer, lang);
       if (ans) {
         await say(ans);
         state._save();
@@ -362,26 +459,47 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
       }
     }
 
-    // 5. an order or a big quantity: acknowledge, the owner takes over
+    // 6. we already asked what they need and they answer like a bulk buyer: now the list goes
+    if (dealer.asked && !dealer.listSent && !RETAIL_ONLY.test(typed) && (BULK_INTENT.test(typed) || ORDER.test(typed)) && canSendList) {
+      await sendList();
+      state._save();
+      await tell(`[Dealer looks like a bulk buyer, list sent] ${head}: "${typed.slice(0, 300)}". Please follow up with them.`, 'bulk');
+      return { action: 'dealer_qualified' };
+    }
+
+    // 7. an order or a big quantity: acknowledge, the owner takes over
     if (ORDER.test(typed)) {
-      await say('Ji sir, bahut badiya. Kaunsa model aur kitne pieces, ye confirm ho jaaye to main abhi team se baat karwa deta hoon, wo aapko rate aur dispatch ki details bhej dengi.');
+      await say(T.order[lang]);
       state._save();
       await tell(`[Dealer wants to order] ${head}: "${typed.slice(0, 300)}". Please call or message them.`, 'bulk');
       return { action: 'dealer_order' };
     }
 
-    // 6. thanks or a plain ok: nothing to answer, the owner sees it in the dealer summary
+    // 8. a plain yes or "send rates": do not send everything, first ask what they need
+    if (YES_ONLY.test(typed)) {
+      if (dealer.listSent) {
+        await say(T.listAgain[lang]);
+      } else {
+        await say(pick(chatId + 'q', T.qualify[lang]));
+        dealer.asked = Date.now();
+      }
+      state._save();
+      await tell(`[Dealer replied "${typed.slice(0, 40)}"] ${head}. I asked which models and quantity they need before sending the list.`, 'other');
+      return { action: 'dealer_qualifying' };
+    }
+
+    // 9. thanks or a plain ok: nothing to answer, the owner sees it in the dealer summary
     if (THANKS.test(typed)) {
       state._save();
       await tell(`[Dealer replied] ${head}: "${typed.slice(0, 100)}". Nothing to answer.`, 'other');
       return { action: 'dealer_thanks' };
     }
 
-    // 7. not understood: never guess. A holding line for the dealer, and the owner is told what was asked.
-    await say(pick(chatId + typed.length, HOLD));
+    // 10. not understood: never guess. A holding line for the dealer, and the owner is told what was asked.
+    await say(pick(chatId + typed.length, T.hold[lang]));
     state.bump('dealer_not_understood', now);
     state._save();
-    await tell(`[Dealer asked something I could not understand, please reply] ${head}: "${typed.slice(0, 300)}". I told them you will confirm shortly.`, 'bulk');
+    await tell(`[Dealer asked something I could not understand, please reply] ${head}: "${typed.slice(0, 300)}". I told them I will check and reply.`, 'bulk');
     return { action: 'dealer_not_understood' };
   } catch (e) {
     log(`[dealers] reply failed: ${e.message}`);
@@ -391,4 +509,4 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
   }
 }
 
-module.exports = { load, status, followUpsDue, maybeSendDealerBroadcast, handleReply, messageFor, inWindow, PDF, STOP, YES_ONLY, LINE };
+module.exports = { load, status, followUpsDue, maybeSendDealerBroadcast, handleReply, messageFor, langOf, inWindow, PDF, STOP, YES_ONLY, LINE };

@@ -55,23 +55,60 @@ test('the message says rates include GST, offers STOP, and has no em dash', () =
   assert.match(t, /Airdopes 219: ₹750/);
 });
 
-test('a dealer who says YES gets the PDF once, and the owner sees it in the combined message', async () => {
+test('a plain YES does not send the list, it asks what the dealer needs; an outright ask for the full list gets the PDF once', async () => {
   const { sent, docs, deps } = setup(IST(12));
   dealers.load(deps.state, LIST.slice(0, 3));
   await dealers.maybeSendDealerBroadcast(deps);
   const chat = '919810000001@c.us';
   const r = await handleEvent(msg('Yes', chat), deps);
-  assert.equal(r.action, 'dealer_list_sent');
+  assert.equal(r.action, 'dealer_qualifying');
+  assert.equal(docs.length, 0, 'no list yet');
+  assert.match(sent[sent.length - 1].t, /quantity|kitne pieces|kitni quantity/i);
+  const r2 = await handleEvent(msg('send me the full list please', chat), deps);
+  assert.equal(r2.action, 'dealer_list_sent');
   assert.equal(docs.length, 1);
   assert.equal(docs[0].fn, 'Market_Rate_Price_List_11_Dec_2026.pdf');
   assert.match(docs[0].cap, /GST/);
+  assert.match(docs[0].cap, /MOQ 1 box/);
+  assert.match(docs[0].cap, /^(Here is|Sending)/, 'English ask gets an English caption');
   assert.ok(docs[0].bytes > 1000);
-  const r2 = await handleEvent(msg('yes', chat), deps);
-  assert.equal(r2.action, 'dealer_list_sent');
+  const r3 = await handleEvent(msg('full list bhejo', chat), deps);
+  assert.equal(r3.action, 'dealer_list_sent');
   assert.equal(docs.length, 1, 'the file is not sent twice');
-  assert.ok(sent.some((s) => s.c === chat && /upar bhej di/.test(s.t)));
-  assert.equal(sent.filter((s) => s.c === OWNER).length, 0, 'nothing on its own');
-  assert.ok(deps.state.data.digest.some((d) => /Dealer wants the list/.test(d.text) && d.line === 'Gifting 1 dealers'));
+  assert.ok(sent.some((x) => x.c === chat && /upar bhej di thi/.test(x.t)));
+});
+
+test('after we ask what they need, an answer that sounds like a bulk buyer gets the list, a retail-only answer does not', async () => {
+  const { sent, docs, deps } = setup(IST(12));
+  dealers.load(deps.state, LIST.slice(0, 3));
+  await dealers.maybeSendDealerBroadcast(deps);
+  const a = '919810000000@c.us';
+  const b = '919810000001@c.us';
+  await handleEvent(msg('haan ji', a), deps);
+  await handleEvent(msg('haan ji', b), deps);
+  const ra = await handleEvent(msg('main dealer hoon, har item ka 50 pcs lunga', a), deps);
+  assert.equal(ra.action, 'dealer_qualified');
+  assert.equal(docs.filter((d) => d.c === a).length, 1);
+  const rb = await handleEvent(msg('bas apne liye chahiye', b), deps);
+  assert.notEqual(rb.action, 'dealer_qualified');
+  assert.equal(docs.filter((d) => d.c === b).length, 0);
+  assert.ok(sent.some((x) => x.c === OWNER && /bulk buyer, list sent/.test(x.t)));
+});
+
+test('replies follow the dealer language: English gets English, Hinglish gets Hinglish', async () => {
+  const { sent, deps } = setup(IST(12));
+  dealers.load(deps.state, LIST.slice(0, 3));
+  await dealers.maybeSendDealerBroadcast(deps);
+  assert.equal(dealers.langOf('what is the price of airdopes 138', {}), 'en');
+  assert.equal(dealers.langOf('airdopes 138 ka rate kya hai', {}), 'hi');
+  await handleEvent(msg('What is the price of Airdopes 138?', '919810000000@c.us'), deps);
+  const en = sent.filter((x) => x.c === '919810000000@c.us').pop().t;
+  assert.match(en, /per piece, GST included/);
+  assert.doesNotMatch(en, /\bhai\b|\bji\b|chahiye/);
+  await handleEvent(msg('airdopes 138 ka rate kya hai', '919810000001@c.us'), deps);
+  const hi = sent.filter((x) => x.c === '919810000001@c.us').pop().t;
+  assert.match(hi, /hai|ji sir/i);
+  assert.doesNotMatch(hi, /[–—]/);
 });
 
 test('STOP from a dealer is honoured and that number is never messaged again', async () => {
@@ -128,7 +165,7 @@ test('something the bot cannot understand gets a holding line and the owner is t
   const chat = '919810000001@c.us';
   const r = await handleEvent(msg('bhai wo kal wala scheme kya hai', chat), deps);
   assert.equal(r.action, 'dealer_not_understood');
-  assert.ok(sent.some((s) => s.c === chat && /team se/.test(s.t)));
+  assert.ok(sent.some((s) => s.c === chat && /check|dekh/i.test(s.t)));
   assert.ok(sent.some((s) => s.c === OWNER && /could not understand/.test(s.t) && /scheme/.test(s.t)));
 });
 
@@ -148,7 +185,7 @@ test('quiet dealers get a follow-up after two days, replied ones and STOP ones d
   await dealers.maybeSendDealerBroadcast(deps);
   const sentTo = Object.keys(deps.state.data.dealers);
   const chatA = sentTo[0];
-  await handleEvent(msg('Yes', sentTo[1]), deps); // got the list
+  await handleEvent(msg('send full list', sentTo[1]), deps); // got the list
   const stopChat = sentTo[2];
   if (stopChat) await handleEvent(msg('stop', stopChat), deps);
   deps.now = () => IST(12) + 20 * 3600000;
@@ -179,4 +216,47 @@ test('the intro message has the trust lines and the delivery days', () => {
   assert.match(t, /Delhi: aaj order, kal delivery/);
   assert.match(t, /Bangalore: 4 din/);
   assert.match(t, /Jaipur \/ Rajasthan: 2 se 3 din/);
+});
+
+test('the intro says bulk only, MOQ 1 box and that many more items are available', () => {
+  const t = dealers.messageFor('9810000001');
+  assert.match(t, /MOQ 1 box/);
+  assert.match(t, /sirf sample list/i);
+  assert.match(t, /bahut saare items/);
+  assert.match(t, /1, 2 ya 3 piece/);
+  assert.doesNotMatch(t, /[–—]/);
+});
+
+test('the warehouse video follows the intro, and a video failure does not undo the intro', async () => {
+  const { sent, deps } = setup(IST(12));
+  const videos = [];
+  deps.giftingClient.sendVideo = async (c, b64, cap, fn) => { videos.push({ c, cap, fn, bytes: b64.length }); return { messageId: `v${videos.length}` }; };
+  dealers.load(deps.state, LIST.slice(0, 3));
+  await dealers.maybeSendDealerBroadcast(deps);
+  assert.equal(videos.length, 3);
+  assert.ok(videos[0].bytes > 100000 && /MOQ 1 box/.test(videos[0].cap));
+  const fail = setup(IST(12));
+  fail.deps.giftingClient.sendVideo = async () => { throw new Error('boom'); };
+  dealers.load(fail.deps.state, LIST.slice(0, 3));
+  await dealers.maybeSendDealerBroadcast(fail.deps);
+  assert.equal(Object.keys(fail.deps.state.data.dealerBroadcast.done).length, fail.sent.length);
+});
+
+test('a dealer asking for 1 or 2 pieces is told the MOQ is one box, and the owner is not bothered', async () => {
+  const { sent, deps } = setup(IST(12));
+  dealers.load(deps.state, LIST.slice(0, 3));
+  await dealers.maybeSendDealerBroadcast(deps);
+  const chat = '919810000000@c.us';
+  const r = await handleEvent(msg('Airdopes 141 ka 2 pcs milega kya', chat), deps);
+  assert.equal(r.action, 'dealer_single_piece');
+  assert.match(sent.filter((x) => x.c === chat).pop().t, /MOQ 1 box/);
+  assert.equal(sent.filter((s) => s.c === OWNER).length, 0, 'not sent on its own');
+});
+
+test('a rate reply says it is a bulk rate with MOQ 1 box', async () => {
+  const { sent, deps } = setup(IST(12));
+  dealers.load(deps.state, LIST.slice(0, 3));
+  await dealers.maybeSendDealerBroadcast(deps);
+  await handleEvent(msg('rockerz 203 rate', '919810000001@c.us'), deps);
+  assert.match(sent.filter((x) => x.c === '919810000001@c.us').pop().t, /MOQ 1 box/);
 });
