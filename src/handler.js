@@ -93,6 +93,10 @@ async function handleEvent(payload, deps) {
     }
     return { action: 'ignored' };
   }
+  if (payload.event === 'message.ack') {
+    if (deps.channel === 'gifting' && deps.line !== 'gifting2') dealers.noteAck(state, data, now);
+    return { action: 'ignored' };
+  }
   if (payload.event !== 'message.received') return { action: 'ignored' };
 
   if (data.isGroup || data.isStatusBroadcast || data.fromMe || !data.from) return { action: 'ignored' };

@@ -36,59 +36,46 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const VIDEO = path.join(ASSETS, 'warehouse.mp4');
 const VIDEO_CAPTION = [
-  'Ye hamare Chandigarh warehouse ki packing ka video hai, ready stock hai. Aur bhi bahut saare items available hain, bulk order ke liye MOQ 1 box.',
-  'Hamare warehouse ki ek jhalak, order ki packing aise hoti hai. Ready stock, aur bhi bahut items available hain. Bulk only, MOQ 1 box.',
+  'Ye hamare warehouse ki packing, ready stock hai. Aur bhi bahut items hain.',
+  'Hamare Chandigarh warehouse ki ek jhalak, order aise pack hota hai.',
 ];
 
-const GREETINGS = ['Namaste ji 🙏', 'Namaste sir 🙏', 'Hello ji, namaste 🙏'];
+const GREETINGS = ['Namaste ji 🙏', 'Namaste sir 🙏', 'Hello ji, namaste'];
+const CLOSINGS = [
+  'Apne current rate se compare karke dekhiye. Kaunse models aur kitni quantity chahiye, bata do, best rate bhej dunga.',
+  'Ek baar apne buying rate se match karke dekh lijiye. Jo model chahiye aur kitna, bata do, main best rate bhej deta hoon.',
+];
 
-/** The first message a dealer gets: short, easy to read, with the reasons to trust us and the delivery days. Rates include GST. */
+/** The first message a dealer gets: short, written the way a person types it. Rates include GST. */
 function messageFor(phone) {
   return [
-    '*NALANDA ENTERPRISES, CHANDIGARH*',
-    'Wholesale | boAt, Mivi aur Mobile Accessories',
-    '',
     pick(phone, GREETINGS),
+    'Nalanda Enterprises, Chandigarh se. 10 saal se wholesale mein hain, boAt ka kaam 8 saal se, ready stock aur GST bill.',
     '',
-    '✅ 10 saal se bharosemand wholesale supplier',
-    '✅ boAt ka kaam 8 saal se, is line ke sabse purane dealers mein',
-    '✅ Ready stock, GST bill, rates GST ke saath',
-    '',
-    '🚚 *Delivery*',
-    'Delhi: aaj order, kal delivery',
-    'Jaipur / Rajasthan: 2 se 3 din',
-    'Bangalore: 4 din',
-    'Mumbai: 4 din',
-    '',
-    '💰 *Kuch rates (per piece, GST included)*',
+    'Kuch rates (per piece, GST included):',
     'Airdopes 219: ₹750',
-    'Airdopes 141 Elite ANC: ₹1,070',
     'Rockerz Strive: ₹575',
-    'Bassheads 162 V2: ₹277',
     'Wave Astra Neo: ₹975',
-    'Stone 108: ₹604',
-    'PB300 Lite Power Bank: ₹694',
-    'Type C to C 65W Cable: ₹101',
+    'PB300 Lite: ₹694',
     '',
-    '📦 *Ye sirf sample list hai, aur bhi bahut saare items available hain.* Aap apne current buying rate se compare kar sakte hain.',
-    '⚠️ Ye *bulk (wholesale) rates* hain, MOQ 1 box. Sirf wholesalers aur bade retailers ke liye. 1, 2 ya 3 piece ki query na bhejein, single piece nahi dete.',
+    'Ye sirf sample hai, aur bhi bahut items hain. Bulk only, MOQ 1 box, 1-2 piece nahi dete.',
+    'Delhi mein aaj order to kal delivery, Jaipur 2-3 din, Bangalore aur Mumbai 4 din.',
     '',
-    'Aap kaunse models dekhte hain aur ek item ki kitni quantity lete hain, bata dijiye, main usi hisaab se best rate bhej dunga. Kisi model ka rate chahiye to naam likh dijiye.',
-    '',
-    'Messages nahi chahiye to STOP likh dijiye, dobara nahi bhejenge.',
+    pick(phone + 'c', CLOSINGS),
+    'Nahi chahiye to STOP likh dena.',
   ].join('\n');
 }
 
 const FOLLOW_UP_QUIET = [
-  'Namaste ji 🙏 Nalanda Enterprises, Chandigarh se. Do din pehle aapko boAt ki wholesale rate list bheji thi. Koi order ka plan ho to bataiye, Delhi mein aaj order par kal delivery ho jaati hai. Bulk only, MOQ 1 box. Kaunse models aur kitni quantity chahiye, bata dijiye, rate bhej dunga.',
-  'Hello ji, Nalanda Enterprises se. Pichle message mein boAt ke wholesale rates bheje the. Kisi model ka rate ya order ka plan ho to yahin bata dijiye, hum 10 saal se is line mein hain aur ready stock hai.',
+  'Ji namaste, Nalanda Enterprises se. Rates dekhe aapne? Airdopes 219 ₹750 aur Rockerz Strive ₹575 abhi chal rahe hain, GST included. Apne rate se match karke dekhiye, jo model chahiye bata do, quantity ke hisaab se aur better kar dunga.',
+  'Hello ji, Nalanda Enterprises se. Kisi model ka rate chahiye to naam likh do, ready stock hai. Delhi mein aaj order to kal delivery. Bulk only, MOQ 1 box.',
 ];
 const FOLLOW_UP_LISTED = [
-  'Ji namaste 🙏 Nalanda Enterprises se. Rate list dekh li? Koi model ya quantity ka plan ho to bataiye, best rate bhej dete hain. Delhi mein aaj order par kal delivery.',
-  'Hello ji, rate list ke baare mein koi sawal ho ya order ka plan ho to bataiye. Ready stock hai aur GST bill ke saath dispatch hota hai.',
+  'Ji, list dekh li? Koi model ya quantity ho to bata do, best rate yahin bhej dunga. Delhi mein aaj order to kal delivery.',
+  'Hello ji, list mein kuch pasand aaya? Quantity bata do to main rate aur better kar deta hoon. Ready stock hai, GST bill ke saath.',
 ];
 const FOLLOW_UP_LAST = [
-  'Namaste ji, Nalanda Enterprises, Chandigarh. Is hafte ka boAt stock aur rate ready hai. Delhi, Jaipur, Mumbai aur Bangalore ke dealers ko hum 10 saal se supply kar rahe hain. Order ka plan ho to bata dijiye. Nahi chahiye to STOP likh dijiye.',
+  'Ji namaste, bas ek baar aur poochh raha hoon, koi requirement ho to bata dena. Ready stock hai aur rate bhi achhe hain. Nahi chahiye to STOP likh dena, dobara nahi bhejunga.',
 ];
 
 /** Pictures of the warehouse, when the owner has added some to assets/warehouse. */
@@ -126,6 +113,7 @@ function status(state, now = Date.now()) {
     failed: Object.keys(b.failed).length,
     replied: rows.filter((d) => d.replied).length,
     listSent: rows.filter((d) => d.listSent).length,
+    read: rows.filter((d) => d.readAt).length,
     stopped: rows.filter((d) => d.stopped).length,
     followUpsSent: rows.reduce((s, d) => s + (d.fu || 0), 0),
     followUpsDue: followUpsDue(state, now).length,
@@ -142,11 +130,32 @@ function followUpsDue(state, now) {
     if (n >= FOLLOW_AFTER.length || d.stopped || state.isOptedOut(chatId) || state.handoffActive(chatId, now)) continue;
     const last = d.lastOut || d.at;
     if (!last || now - last < FOLLOW_AFTER[n]) continue;
+    if (!d.readAt || d.readAt < last - 5000) continue; // only dealers who have read what we last sent
     if (d.replied && d.replied > last) continue; // they wrote since: the conversation is theirs to continue
     if (state.data.humanReplied && state.data.humanReplied[chatId]) continue;
     out.push({ chatId, d, n });
   }
   return out;
+}
+
+const rememberId = (d, id) => {
+  if (!d || !id) return;
+  d.ids = [...(d.ids || []), id].slice(-8);
+};
+
+/**
+ * A delivery or read receipt for something we sent (OpenWA message.ack). Only a read counts: a dealer who has opened our
+ * message is the one worth a follow-up. Dealers who switched read receipts off never show up here, so they are not followed up.
+ */
+function noteAck(state, data, now = Date.now()) {
+  if (!data || !/^(read|played)$/i.test(String(data.status || ''))) return false;
+  const dealers = state.data.dealers || {};
+  const id = data.messageId || data.id;
+  const hit = (data.chatId && dealers[data.chatId] && data.chatId) || Object.keys(dealers).find((c) => (dealers[c].ids || []).includes(id));
+  if (!hit) return false;
+  dealers[hit].readAt = now;
+  state._save();
+  return true;
 }
 
 /** The warehouse video that goes with the intro, once. A failure here never undoes the intro. */
@@ -156,7 +165,10 @@ async function sendVideo(deps, chatId, phone, log) {
   try {
     await sleep(deps.dealerPauseMs != null ? deps.dealerPauseMs : rand(4, 9) * 1000);
     const s = await c.sendVideo(chatId, fs.readFileSync(VIDEO).toString('base64'), pick(phone, VIDEO_CAPTION), 'Nalanda_Warehouse.mp4');
-    if (s && s.messageId) deps.state.rememberBotMessage(s.messageId);
+    if (s && s.messageId) {
+      deps.state.rememberBotMessage(s.messageId);
+      rememberId(deps.state.data.dealers && deps.state.data.dealers[chatId], s.messageId);
+    }
   } catch (e) {
     log(`[dealers] video not sent to ***${String(phone).slice(-4)}: ${e.message}`);
   }
@@ -166,7 +178,7 @@ async function sendFollowUp(deps, { chatId, d, n }, log) {
   const { state } = deps;
   const text = n === 0 ? pick(chatId, d.listSent ? FOLLOW_UP_LISTED : FOLLOW_UP_QUIET) : pick(chatId, FOLLOW_UP_LAST);
   const photos = n === 0 ? warehousePhotos() : [];
-  state.rememberBotText(chatId, text, Date.now());
+  state.rememberBotText(chatId, text, clock(deps));
   let sent;
   if (photos.length && deps.giftingClient.sendImage) {
     const ph = photos[hash(chatId) % photos.length];
@@ -174,15 +186,19 @@ async function sendFollowUp(deps, { chatId, d, n }, log) {
   } else {
     sent = await deps.giftingClient.sendText(chatId, text);
   }
-  if (sent && sent.messageId) state.rememberBotMessage(sent.messageId);
+  if (sent && sent.messageId) {
+    state.rememberBotMessage(sent.messageId);
+    rememberId(d, sent.messageId);
+  }
   d.fu = n + 1;
-  d.lastOut = Date.now();
+  d.lastOut = clock(deps);
   state._save();
   log(`[dealers] follow-up ${n + 1} sent to ***${chatId.slice(-9, -5)}`);
 }
 
-const bumpToday = (b, key) => {
-  const day = istParts(Date.now()).day;
+const clock = (deps) => (deps && deps.now ? deps.now() : Date.now());
+const bumpToday = (b, key, t = Date.now()) => {
+  const day = istParts(t).day;
   b.today = b.today && b.today.day === day ? b.today : { day, n: 0, f: 0 };
   b.today[key] = (b.today[key] || 0) + 1;
 };
@@ -213,12 +229,12 @@ async function maybeSendDealerBroadcast(deps) {
       if (!state.isOptedOut(chatId)) {
         const text = messageFor(d.phone);
         try {
-          state.rememberBotText(chatId, text, Date.now());
+          state.rememberBotText(chatId, text, now);
           const sent = await deps.giftingClient.sendText(chatId, text);
           if (sent && sent.messageId) state.rememberBotMessage(sent.messageId);
-          b.done[d.phone] = Date.now();
-          dealers[chatId] = { name: d.name, market: d.market, at: Date.now(), lastOut: Date.now(), fu: 0 };
-          bumpToday(b, 'n');
+          b.done[d.phone] = now;
+          dealers[chatId] = { name: d.name, market: d.market, at: now, lastOut: now, fu: 0, ids: sent && sent.messageId ? [sent.messageId] : [] };
+          bumpToday(b, 'n', now);
           await sendVideo(deps, chatId, d.phone, log);
         } catch (e) {
           b.failed[d.phone] = String(e.message || e).slice(0, 80);
@@ -231,7 +247,7 @@ async function maybeSendDealerBroadcast(deps) {
     for (let i = 0; i < follow.length; i++) {
       try {
         await sendFollowUp(deps, follow[i], log);
-        bumpToday(b, 'f');
+        bumpToday(b, 'f', now);
       } catch (e) {
         follow[i].d.fu = (follow[i].d.fu || 0) + 1; // do not try the same number again and again
         log(`[dealers] follow-up failed: ${e.message}`);
@@ -366,14 +382,14 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
   const log = deps.log || (() => {});
   const lang = typed ? langOf(typed, dealer) : dealer.lang || 'hi';
   if (typed && (typed.length > 6 || lang !== 'hi')) dealer.lang = lang;
-  dealer.replied = Date.now();
+  dealer.replied = now;
   const tell = (alert, tier) => alertStaff(deps, `${alert} Wrote on 91155 13366.`, { force: true, tier, line: LINE });
   const say = async (text) => {
     if (deps.humanize) await deps.humanize.beforeSend(text);
     state.rememberBotText(chatId, text, now);
     const s = await openwa.sendText(chatId, text);
     if (s && s.messageId) state.rememberBotMessage(s.messageId);
-    dealer.lastOut = Date.now();
+    dealer.lastOut = now;
   };
   const sendList = async () => {
     const cap = pick(chatId, T.listCap[lang]);
@@ -381,15 +397,15 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
     state.rememberBotText(chatId, cap, now);
     const s = await openwa.sendDocument(chatId, fs.readFileSync(PDF.path).toString('base64'), cap, PDF.name);
     if (s && s.messageId) state.rememberBotMessage(s.messageId);
-    dealer.listSent = Date.now();
-    dealer.lastOut = Date.now();
+    dealer.listSent = now;
+    dealer.lastOut = now;
     state.bump('dealer_list_sent', now);
   };
   const canSendList = openwa.sendDocument && fs.existsSync(PDF.path);
 
   if (typed && STOP.test(typed) && typed.length < 80) {
     state.setOptOut(chatId, true);
-    dealer.stopped = Date.now();
+    dealer.stopped = now;
     state._save();
     try {
       await say(T.stop[lang]);
@@ -481,7 +497,7 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
         await say(T.listAgain[lang]);
       } else {
         await say(pick(chatId + 'q', T.qualify[lang]));
-        dealer.asked = Date.now();
+        dealer.asked = now;
       }
       state._save();
       await tell(`[Dealer replied "${typed.slice(0, 40)}"] ${head}. I asked which models and quantity they need before sending the list.`, 'other');
@@ -509,4 +525,4 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
   }
 }
 
-module.exports = { load, status, followUpsDue, maybeSendDealerBroadcast, handleReply, messageFor, langOf, inWindow, PDF, STOP, YES_ONLY, LINE };
+module.exports = { load, status, noteAck, followUpsDue, maybeSendDealerBroadcast, handleReply, messageFor, langOf, inWindow, PDF, STOP, YES_ONLY, LINE };

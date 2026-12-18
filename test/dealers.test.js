@@ -47,12 +47,13 @@ test('slices of 3 or 4, then a 10 to 20 minute pause, only inside the window', a
   assert.equal(await dealers.maybeSendDealerBroadcast(sunday.deps), false);
 });
 
-test('the message says rates include GST, offers STOP, and has no em dash', () => {
+test('the intro is short, says rates include GST, offers STOP, and has no em dash', () => {
   const t = dealers.messageFor('9810000001');
   assert.match(t, /GST/);
   assert.match(t, /STOP/);
   assert.doesNotMatch(t, /[–—]/);
   assert.match(t, /Airdopes 219: ₹750/);
+  assert.ok(t.split('\n').length <= 16 && t.length < 700, `too long: ${t.length}`);
 });
 
 test('a plain YES does not send the list, it asks what the dealer needs; an outright ask for the full list gets the PDF once', async () => {
@@ -179,51 +180,62 @@ test('an order with a quantity is acknowledged and reaches the owner on its own'
   assert.ok(sent.some((s) => s.c === OWNER && /\[Dealer wants to order\]/.test(s.t)));
 });
 
-test('quiet dealers get a follow-up after two days, replied ones and STOP ones do not, and a second one later', async () => {
+test('only dealers who read our message get a follow-up, after two days, and never after a reply or STOP', async () => {
   const { sent, deps } = setup(IST(12));
-  dealers.load(deps.state, LIST.slice(0, 3));
+  dealers.load(deps.state, LIST.slice(0, 4));
   await dealers.maybeSendDealerBroadcast(deps);
-  const sentTo = Object.keys(deps.state.data.dealers);
-  const chatA = sentTo[0];
-  await handleEvent(msg('send full list', sentTo[1]), deps); // got the list
-  const stopChat = sentTo[2];
-  if (stopChat) await handleEvent(msg('stop', stopChat), deps);
+  const chats = Object.keys(deps.state.data.dealers);
+  assert.ok(chats.length >= 3);
+  const [readQuiet, unread, replied, stopped] = chats;
+  const ack = (chat, status) => handleEvent({ event: 'message.ack', idempotencyKey: `ack${++k}`, data: { messageId: (deps.state.data.dealers[chat].ids || [])[0], status, chatId: chat } }, deps);
+  await ack(readQuiet, 'read');
+  await ack(unread, 'delivered'); // delivered only: not read
+  await ack(replied, 'read');
+  deps.now = () => IST(12) + 10 * 60000; // ten minutes on: the dealer writes back, our answer goes after their read
+  await handleEvent(msg('send full list', replied), deps);
+  if (stopped) { await ack(stopped, 'read'); await handleEvent(msg('stop', stopped), deps); }
   deps.now = () => IST(12) + 20 * 3600000;
   assert.equal(dealers.followUpsDue(deps.state, deps.now()).length, 0, 'too early');
   const later = IST(12, 0, 18) + 3600000; // two days on, inside the window
   deps.now = () => later;
+  deps.state.data.dealerBroadcast.queue = []; // follow-ups go once the new dealers are all done
   const due = dealers.followUpsDue(deps.state, later).map((x) => x.chatId);
-  assert.ok(due.includes(chatA));
-  assert.ok(!due.includes(stopChat), 'STOP is never followed up');
+  assert.ok(due.includes(readQuiet), 'read and quiet');
+  assert.ok(!due.includes(unread), 'delivered but not read');
+  assert.ok(!due.includes(stopped), 'stopped');
   const n = sent.length;
   await dealers.maybeSendDealerBroadcast(deps);
-  assert.ok(sent.length > n, 'follow-ups went out');
-  assert.ok(sent.slice(n).every((s) => !/[–—]/.test(s.t)));
-  assert.equal(deps.state.data.dealers[chatA].fu, 1);
+  assert.ok(sent.slice(n).some((x) => x.c === readQuiet));
+  assert.ok(sent.slice(n).every((x) => x.c !== unread && !/[–—]/.test(x.t)));
+  assert.equal(deps.state.data.dealers[readQuiet].fu, 1);
+  // a second follow-up needs a read of the first one
   const last = later + 4 * 24 * 3600000;
   deps.now = () => last;
   deps.state.data.dealerBroadcast.nextAt = 0;
+  assert.equal(dealers.followUpsDue(deps.state, last).length, 0, 'follow-up 1 was not read');
+  deps.state.data.dealers[readQuiet].ids.push('fu1');
+  await handleEvent({ event: 'message.ack', idempotencyKey: `ack${++k}`, data: { messageId: 'fu1', status: 'read', chatId: readQuiet } }, { ...deps, now: () => last - 1000 });
+  deps.state.data.dealers[readQuiet].readAt = last - 1000;
   await dealers.maybeSendDealerBroadcast(deps);
-  assert.equal(deps.state.data.dealers[chatA].fu, 2);
+  assert.equal(deps.state.data.dealers[readQuiet].fu, 2);
   deps.now = () => last + 10 * 24 * 3600000;
-  assert.equal(dealers.followUpsDue(deps.state, deps.now()).filter((x) => x.chatId === chatA).length, 0, 'only two follow-ups');
+  deps.state.data.dealers[readQuiet].readAt = last + 9 * 24 * 3600000;
+  assert.equal(dealers.followUpsDue(deps.state, deps.now()).length, 0, 'only two follow-ups');
+  assert.equal(dealers.status(deps.state, deps.now()).read >= 1, true);
 });
 
-test('the intro message has the trust lines and the delivery days', () => {
-  const t = dealers.messageFor('9810000001');
-  assert.match(t, /10 saal/);
-  assert.match(t, /8 saal/);
-  assert.match(t, /Delhi: aaj order, kal delivery/);
-  assert.match(t, /Bangalore: 4 din/);
-  assert.match(t, /Jaipur \/ Rajasthan: 2 se 3 din/);
-});
 
-test('the intro says bulk only, MOQ 1 box and that many more items are available', () => {
+test('the intro says bulk only, MOQ 1 box, many more items, and has the trust lines and delivery days', () => {
   const t = dealers.messageFor('9810000001');
   assert.match(t, /MOQ 1 box/);
-  assert.match(t, /sirf sample list/i);
-  assert.match(t, /bahut saare items/);
-  assert.match(t, /1, 2 ya 3 piece/);
+  assert.match(t, /sirf sample/i);
+  assert.match(t, /bahut items/);
+  assert.match(t, /1-2 piece nahi dete/);
+  assert.match(t, /10 saal/);
+  assert.match(t, /8 saal/);
+  assert.match(t, /Delhi mein aaj order to kal delivery/);
+  assert.match(t, /Jaipur 2-3 din/);
+  assert.match(t, /Bangalore aur Mumbai 4 din/);
   assert.doesNotMatch(t, /[–—]/);
 });
 
@@ -234,7 +246,7 @@ test('the warehouse video follows the intro, and a video failure does not undo t
   dealers.load(deps.state, LIST.slice(0, 3));
   await dealers.maybeSendDealerBroadcast(deps);
   assert.equal(videos.length, 3);
-  assert.ok(videos[0].bytes > 100000 && /MOQ 1 box/.test(videos[0].cap));
+  assert.ok(videos[0].bytes > 100000 && /warehouse/i.test(videos[0].cap));
   const fail = setup(IST(12));
   fail.deps.giftingClient.sendVideo = async () => { throw new Error('boom'); };
   dealers.load(fail.deps.state, LIST.slice(0, 3));

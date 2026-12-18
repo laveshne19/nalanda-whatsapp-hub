@@ -269,7 +269,7 @@ if (require.main === module) {
   // The gifting number needs its own webhook, pointing at its own address so the hub knows which number a message came to.
   const giftingClient = giftingForServer;
   if (giftingClient && config.hubWebhookUrl) {
-    const events = config.staffReplyPauses ? ['message.received', 'message.sent'] : ['message.received'];
+    const events = [...(config.staffReplyPauses ? ['message.received', 'message.sent'] : ['message.received']), 'message.ack']; // acks: which dealers read our message
     retry(() => giftingClient.ensureWebhook({ url: config.hubWebhookUrl.replace(/\/webhook\/openwa$/, '/webhook/openwa-gifting'), secret: config.webhookSecret, events }), {
       tries: 20,
       delayMs: 15000,
