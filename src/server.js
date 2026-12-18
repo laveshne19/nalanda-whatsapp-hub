@@ -275,7 +275,7 @@ if (require.main === module) {
       delayMs: 15000,
       onRetry: (n, e) => log(`[gifting] OpenWA not ready yet (${e.message}), trying again (${n}/19)`),
     })
-      .then((r) => log(`[gifting] webhook ${r.created ? 'registered' : 'already present'} in OpenWA`))
+      .then((r) => log(`[gifting] webhook ${r.created ? 'registered' : r.updated ? 'updated (read receipts added)' : 'already present'} in OpenWA`))
       .catch((e) => log(`[gifting] could not register webhook automatically: ${e.message}`));
   }
 

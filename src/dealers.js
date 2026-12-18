@@ -269,7 +269,7 @@ async function maybeSendSummary(deps, now) {
   b.summaryDay = p.day;
   deps.state._save();
   const s = status(deps.state, now);
-  await notifyStaff(deps, `Dealer broadcast today: ${b.today.n || 0} new dealers messaged${b.today.f ? `, ${b.today.f} follow-ups` : ''}, ${s.queued} still to go, ${s.replied} dealers have replied so far (${s.listSent} got the full list), ${s.stopped} said STOP${s.failed ? `, ${s.failed} numbers could not be reached` : ''}.`);
+  await notifyStaff(deps, `Dealer broadcast today: ${b.today.n || 0} new dealers messaged${b.today.f ? `, ${b.today.f} follow-ups` : ''}, ${s.queued} still to go, ${s.read} have read it, ${s.replied} have replied (${s.listSent} got the full list), ${s.stopped} said STOP${s.failed ? `, ${s.failed} numbers could not be reached` : ''}.`);
 }
 
 // ---------------------------------------------------------------- what a dealer writes back
