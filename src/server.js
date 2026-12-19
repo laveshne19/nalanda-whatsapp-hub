@@ -13,6 +13,8 @@ const { maybeSendShipments } = require('./shipments');
 const { scanBacklog } = require('./backlog');
 const { maybeSendStaffReports } = require('./staffreports');
 const { maybeSendStaffUpdates } = require('./staffupdates');
+const collections = require('./collections');
+const { notifyStaff } = require('./notify');
 const { scanPayments, maybeSendPaymentSummary } = require('./paymentlog');
 const { retry } = require('./util');
 const cloudCh = require('./cloud');
@@ -107,6 +109,31 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
       su.pending = { asOf: j.asOf, messages: j.messages.map((m) => ({ key: String(m.key || '').slice(0, 40), chat: m.chat, session: m.session === 'pay' ? 'pay' : 'hub', text: m.text })) };
       state._save();
       return send(200, 'ok');
+    }
+
+    // Daily collection messages for the salespeople, posted by the office PC (signed). Sent from 10 AM, each to one person only.
+    if (req.method === 'POST' && req.url === '/report/salesperson-messages') {
+      if (!config.staffUpdates || !config.staffUpdates.secret) return send(404, 'not found');
+      let raw;
+      try {
+        raw = await readBody(req, 300 * 1024);
+      } catch (e) {
+        return send(e.status || 400, 'bad request');
+      }
+      if (!verifySignature(raw, req.headers['x-update-signature'], config.staffUpdates.secret)) return send(401, 'unauthorized');
+      let j;
+      try {
+        j = JSON.parse(raw.toString('utf8').replace(/^\uFEFF/, ''));
+      } catch {
+        return send(400, 'bad json');
+      }
+      const out = collections.accept(state, config, j);
+      if (!out.ok) {
+        log(`[collections] file refused: ${out.error}`);
+        if (out.stale) notifyStaff(deps, 'The salesperson collection file was not from today, so nothing was sent. Please check the statements app refresh.').catch(() => {});
+        return send(out.status, out.error);
+      }
+      return send(200, `ok ${out.count}${out.note ? ` (${out.note})` : ''}${out.missing.length ? ` skipped ${out.missing.length}` : ''}`);
     }
 
     // Signed calls from the office job (same secret as the daily target messages): directory of known parties, and send-now.
@@ -306,6 +333,7 @@ if (require.main === module) {
     maybeSendStaffReports(deps).catch((e) => log(`[staffreports] ${e.message}`));
     maybeSendShipments(deps).catch((e) => log(`[shipments] ${e.message}`));
     maybeSendStaffUpdates(deps).catch((e) => log(`[staffupdates] ${e.message}`));
+    collections.maybeSendCollections(deps).catch((e) => log(`[collections] ${e.message}`));
     scanPayments(deps).catch((e) => log(`[paymentlog] ${e.message}`));
     maybeSendPaymentSummary(deps).catch((e) => log(`[paymentlog] ${e.message}`));
   };

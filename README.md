@@ -50,3 +50,10 @@ No install step, there are no dependencies. Needs Node 20 or newer.
 - Wording is in `src/templates.js`. Keep it short and human, and no dashes (a test checks this).
 - Keyword rules are in `src/intents.js`. Add a phrase and a test next to it.
 - Lead grading thresholds are in `src/leads.js` (`grade`). Confirm the real minimum order quantities with the team before changing what the bot tells customers.
+
+## Daily salesperson collection messages
+
+The statements app on the office PC writes `salesperson_messages_LATEST.json`. `tools/office-pc/push-salesperson-messages.ps1`
+posts it (signed with `STAFF_UPDATE_SECRET`) to `/report/salesperson-messages`. From 10 AM IST the hub sends each message to
+that one salesperson from the main number, once a day. Old files are refused, numbers outside `STAFF_UPDATE_ALLOW` are skipped,
+a message with more than one private link is refused, and the owner gets one summary that never contains a link.
