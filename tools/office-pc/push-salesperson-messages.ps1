@@ -1,6 +1,6 @@
 # Sends the newest salesperson collection messages from this PC to the WhatsApp hub.
-# Run once a day after the 09:30 statements refresh (Task Scheduler, 09:50 is fine). The hub sends from 10:00 AM IST,
-# one message to each salesperson only, and never sends twice in a day or sends old numbers.
+# Run three times a day after the statements refreshes (Task Scheduler at 09:50, 12:50 and 16:20). The hub sends at
+# 10:00, 13:00 and 16:30 IST, one message to each salesperson only, never the same file twice and never old numbers.
 #
 # One time setup:
 #   1. Put the hub secret in a Windows user environment variable called NALANDA_HUB_SECRET

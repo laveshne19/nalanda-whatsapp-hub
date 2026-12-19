@@ -74,16 +74,78 @@ test('a number that is not on the allowed list, a missing number and a double-li
   assert.ok(sent.some((s) => s.c === OWNER && /Skipped: Stranger/.test(s.t) && /No Phone/.test(s.t)));
 });
 
-test('once sent for the day, a later refresh the same day is not sent again', async () => {
+test('three rounds a day: each new file goes out in its own slot, and the same file never goes twice', async () => {
+  const { sent, deps } = setup(IST(10, 5));
+  collections.accept(deps.state, config, file('2026-12-19 09:31'), deps.now());
+  assert.equal(await collections.maybeSendCollections(deps), 2);
+  let n = sent.length;
+  // same file posted again in the same slot: nothing more
+  let r = collections.accept(deps.state, config, file('2026-12-19 09:31'), deps.now());
+  assert.match(r.note, /already sent/);
+  // a fresher file at 12:50 waits for 1 PM
+  deps.now = () => IST(12, 50);
+  collections.accept(deps.state, config, file('2026-12-19 12:35'), deps.now());
+  assert.equal(await collections.maybeSendCollections(deps), 0);
+  assert.equal(sent.length, n);
+  deps.now = () => IST(13, 1);
+  assert.equal(await collections.maybeSendCollections(deps), 2);
+  n = sent.length;
+  // the 4:30 round
+  deps.now = () => IST(16, 20);
+  collections.accept(deps.state, config, file('2026-12-19 16:02'), deps.now());
+  assert.equal(await collections.maybeSendCollections(deps), 0);
+  deps.now = () => IST(16, 31);
+  assert.equal(await collections.maybeSendCollections(deps), 2);
+  assert.equal(deps.state.data.collections.done.length, 3);
+  // nothing in the evening
+  deps.now = () => IST(19, 30);
+  collections.accept(deps.state, config, file('2026-12-19 19:16'), deps.now());
+  assert.equal(await collections.maybeSendCollections(deps), 0);
+});
+
+test('two files in one slot send only once for that slot', async () => {
   const { sent, deps } = setup(IST(10, 5));
   collections.accept(deps.state, config, file('2026-12-19 09:31'), deps.now());
   await collections.maybeSendCollections(deps);
   const n = sent.length;
-  deps.now = () => IST(13, 0);
-  const r = collections.accept(deps.state, config, file('2026-12-19 12:35'), deps.now());
-  assert.match(r.note, /already sent/);
-  await collections.maybeSendCollections(deps);
+  collections.accept(deps.state, config, file('2026-12-19 09:58'), deps.now());
+  assert.equal(await collections.maybeSendCollections(deps), 0);
   assert.equal(sent.length, n);
+});
+
+test('every message ends with a Hinglish nudge, with the old-party amount, and no em dash', async () => {
+  const { sent, deps } = setup(IST(10, 5));
+  const f = file('2026-12-19 09:31');
+  f.messages[0].over30 = 695711; f.messages[0].parties = 51;
+  collections.accept(deps.state, config, f, deps.now());
+  await collections.maybeSendCollections(deps);
+  const toA = sent.find((s) => s.c === A).t;
+  const body = toA.split('\n\n').pop();
+  assert.match(body, /7 lakh|6\.9 lakh|7\.0 lakh/);
+  assert.match(body, /incentive/i);
+  assert.ok(toA.indexOf('#k=aaa') < toA.indexOf(body), 'the nudge comes after the link');
+  assert.doesNotMatch(toA, /[\u2013\u2014]/);
+  const lunch = collections.nudgeFor({ salesperson: 'Atinder Singh', over30: 0, parties: 3 }, 1, '2026-12-19');
+  assert.match(lunch, /3 parties/);
+});
+
+test('a salesperson with no phone in the file is found from the numbers the hub already learned from the daily targets', async () => {
+  const { sent, deps } = setup(IST(10, 5));
+  collections.learnBook(deps.state, [{ key: 'Atinder', chat: A }, { key: 'navneet_gora', chat: B }, { key: 'rohit', chat: '919800000009@c.us' }]);
+  const f = file('2026-12-19 09:31');
+  f.messages.forEach((m) => { m.phone = ''; });
+  const r = collections.accept(deps.state, config, f, deps.now());
+  assert.equal(r.count, 2);
+  await collections.maybeSendCollections(deps);
+  assert.ok(sent.some((s) => s.c === A && /#k=aaa/.test(s.t)));
+  assert.ok(sent.some((s) => s.c === B && /#k=bbb/.test(s.t)));
+});
+
+test('a name that matches two different chats is not guessed', () => {
+  const { deps } = setup(IST(10, 5));
+  collections.learnBook(deps.state, [{ key: 'rajeev one', chat: A }, { key: 'rajeev two', chat: B }]);
+  assert.equal(collections.bookChat(deps.state, 'Rajeev'), null);
+  assert.equal(collections.bookChat(deps.state, 'Somebody Else'), null);
 });
 
 test('a failed send is retried later and the rest still go', async () => {

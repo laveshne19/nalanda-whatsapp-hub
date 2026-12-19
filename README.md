@@ -54,6 +54,8 @@ No install step, there are no dependencies. Needs Node 20 or newer.
 ## Daily salesperson collection messages
 
 The statements app on the office PC writes `salesperson_messages_LATEST.json`. `tools/office-pc/push-salesperson-messages.ps1`
-posts it (signed with `STAFF_UPDATE_SECRET`) to `/report/salesperson-messages`. From 10 AM IST the hub sends each message to
-that one salesperson from the main number, once a day. Old files are refused, numbers outside `STAFF_UPDATE_ALLOW` are skipped,
+posts it (signed with `STAFF_UPDATE_SECRET`) to `/report/salesperson-messages`. The hub sends each message to that one
+salesperson from the main number three times a day (10:00, 13:00 and 16:30 IST, each round with the freshest file of that
+day, never the same file twice) and ends it with a short Hinglish nudge about old parties and incentive. If the file has no
+phone, the hub uses the number it already learned for that person from the daily target messages. Old files are refused, numbers outside `STAFF_UPDATE_ALLOW` are skipped,
 a message with more than one private link is refused, and the owner gets one summary that never contains a link.
