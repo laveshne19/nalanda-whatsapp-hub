@@ -138,7 +138,7 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
     }
 
     // Signed calls from the office job (same secret as the daily target messages): directory of known parties, and send-now.
-    if (req.method === 'POST' && (req.url === '/report/directory' || req.url === '/report/send-now' || req.url === '/report/boat-list' || req.url === '/report/dealer-broadcast' || req.url === '/report/dealer-status')) {
+    if (req.method === 'POST' && (req.url === '/report/directory' || req.url === '/report/send-now' || req.url === '/report/boat-list' || req.url === '/report/dealer-broadcast' || req.url === '/report/dealer-status' || req.url === '/report/dealer-requeue')) {
       if (!config.staffUpdates || !config.staffUpdates.secret) return send(404, 'not found');
       let raw;
       try {
@@ -158,6 +158,7 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
         return send(200, `ok ${dealers.load(state, j.dealers)}`);
       }
       if (req.url === '/report/dealer-status') return send(200, JSON.stringify(dealers.status(state)));
+      if (req.url === '/report/dealer-requeue') return send(200, JSON.stringify({ requeued: dealers.requeueFailed(state), followUpsRepaired: dealers.repairFollowUps(state) }));
       if (req.url === '/report/boat-list') {
         if (!j || typeof j.text !== 'string' || j.text.length < 50 || j.text.length > 40000) return send(400, 'bad list');
         const n = boatlist.store(state, j.text);

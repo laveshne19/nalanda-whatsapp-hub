@@ -40,6 +40,13 @@ const VIDEO_CAPTION = [
   'Hamare Chandigarh warehouse ki ek jhalak, order aise pack hota hai.',
 ];
 
+// For dealers who already got our first message (and maybe the older video): the new reel on its own.
+const REEL_CAPTION = [
+  'Ye naya video hai sir, hamare warehouse ki packing. Ready stock hai, bulk only, MOQ 1 box.',
+  'Ek naya video bheja hai, order aise pack hoke jaata hai. Ready stock, bulk only, MOQ 1 box.',
+  'Hamare Chandigarh warehouse ka naya video, ek baar dekh lijiye. Bulk only, MOQ 1 box, GST bill.',
+];
+
 const GREETINGS = ['Namaste ji 🙏', 'Namaste sir 🙏', 'Hello ji, namaste'];
 const CLOSINGS = [
   'Apne current rate se compare karke dekhiye. Kaunse models aur kitni quantity chahiye, bata do, best rate bhej dunga.',
@@ -117,6 +124,8 @@ function status(state, now = Date.now()) {
     stopped: rows.filter((d) => d.stopped).length,
     followUpsSent: rows.reduce((s, d) => s + (d.fu || 0), 0),
     followUpsDue: followUpsDue(state, now).length,
+    reelSent: rows.filter((d) => d.reelAt).length,
+    reelDue: reelsDue(state, now).length,
     nextInMin: b.nextAt > now ? Math.round((b.nextAt - now) / 60000) : 0,
     inWindow: inWindow(now),
   };
@@ -159,19 +168,60 @@ function noteAck(state, data, now = Date.now()) {
 }
 
 /** The warehouse video that goes with the intro, once. A failure here never undoes the intro. */
-async function sendVideo(deps, chatId, phone, log) {
+async function sendVideo(deps, chatId, phone, log, captions = VIDEO_CAPTION, wait = true) {
   const c = deps.giftingClient;
-  if (!c || !c.sendVideo || !fs.existsSync(VIDEO)) return;
+  if (!c || !c.sendVideo || !fs.existsSync(VIDEO)) return false;
   try {
-    await sleep(deps.dealerPauseMs != null ? deps.dealerPauseMs : rand(4, 9) * 1000);
-    const s = await c.sendVideo(chatId, fs.readFileSync(VIDEO).toString('base64'), pick(phone, VIDEO_CAPTION), 'Nalanda_Warehouse.mp4');
+    if (wait) await sleep(deps.dealerPauseMs != null ? deps.dealerPauseMs : rand(4, 9) * 1000);
+    const s = await c.sendVideo(chatId, fs.readFileSync(VIDEO).toString('base64'), pick(phone, captions), 'Nalanda_Warehouse.mp4');
+    const d = deps.state.data.dealers && deps.state.data.dealers[chatId];
     if (s && s.messageId) {
       deps.state.rememberBotMessage(s.messageId);
-      rememberId(deps.state.data.dealers && deps.state.data.dealers[chatId], s.messageId);
+      rememberId(d, s.messageId);
     }
+    if (d) { d.reelAt = clock(deps); d.lastOut = d.reelAt; }
+    return true;
   } catch (e) {
     log(`[dealers] video not sent to ***${String(phone).slice(-4)}: ${e.message}`);
+    return false;
   }
+}
+
+/** Dealers we already messaged who have not had the new reel yet. Anyone who wrote back or is with a person is left alone. */
+function reelsDue(state, now) {
+  const out = [];
+  for (const [chatId, d] of Object.entries(state.data.dealers || {})) {
+    if (d.reelAt || d.stopped || d.replied || state.isOptedOut(chatId) || state.handoffActive(chatId, now)) continue;
+    if (state.data.humanReplied && state.data.humanReplied[chatId]) continue;
+    out.push({ chatId, d });
+  }
+  return out;
+}
+
+/** Numbers that failed while the WhatsApp number was disconnected go back in the queue (at the end, once). */
+function requeueFailed(state) {
+  const b = state.data.dealerBroadcast;
+  if (!b) return 0;
+  const byPhone = Object.fromEntries((b.all || []).map((x) => [x.phone, x]));
+  let n = 0;
+  for (const phone of Object.keys(b.failed || {})) {
+    if (b.done[phone] || b.queue.some((q) => q.phone === phone)) continue;
+    b.queue.push(byPhone[phone] || { phone, name: '', market: '' });
+    n += 1;
+  }
+  b.failed = {};
+  state._save();
+  return n;
+}
+
+/** A follow-up that failed while the number was offline used up that dealer's turn. Give those turns back. */
+function repairFollowUps(state) {
+  let n = 0;
+  for (const d of Object.values(state.data.dealers || {})) {
+    if ((d.fu || 0) > 0 && d.lastOut === d.at) { d.fu = 0; n += 1; }
+  }
+  state._save();
+  return n;
 }
 
 async function sendFollowUp(deps, { chatId, d, n }, log) {
@@ -211,14 +261,17 @@ async function maybeSendDealerBroadcast(deps) {
   if (!b || !deps.giftingClient) return false;
   await maybeSendSummary(deps, now);
   if (!inWindow(now) || now < (b.nextAt || 0) || deps._dealerBusy) return false;
-  const due = b.queue.length ? [] : followUpsDue(state, now);
-  if (!b.queue.length && !due.length) return false;
+  const canReel = !!(deps.giftingClient.sendVideo && fs.existsSync(VIDEO));
+  const reels = b.queue.length || !canReel ? [] : reelsDue(state, now);
+  const due = b.queue.length || reels.length ? [] : followUpsDue(state, now);
+  if (!b.queue.length && !reels.length && !due.length) return false;
   deps._dealerBusy = true;
   const log = deps.log || (() => {});
   try {
     const size = rand(3, 4);
     const slice = b.queue.splice(0, size);
-    const follow = slice.length ? [] : due.slice(0, size);
+    const reelNow = slice.length ? [] : reels.slice(0, size);
+    const follow = slice.length || reelNow.length ? [] : due.slice(0, size);
     b.nextAt = now + rand(10, 20) * 60000; // set first, so a crash never repeats the slice
     state._save();
     const dealers = (state.data.dealers = state.data.dealers || {});
@@ -244,12 +297,22 @@ async function maybeSendDealerBroadcast(deps) {
       }
       if (i < slice.length - 1) await pause();
     }
+    for (let i = 0; i < reelNow.length; i++) {
+      const { chatId, d } = reelNow[i];
+      const ok = await sendVideo(deps, chatId, chatId.slice(2, 12), log, REEL_CAPTION, false);
+      if (ok) bumpToday(b, 'r', now);
+      else { d.reelFail = (d.reelFail || 0) + 1; if (d.reelFail >= 3) d.reelAt = -1; } // give up on a number after 3 tries
+      state._save();
+      if (i < reelNow.length - 1) await pause();
+    }
     for (let i = 0; i < follow.length; i++) {
       try {
         await sendFollowUp(deps, follow[i], log);
         bumpToday(b, 'f', now);
       } catch (e) {
-        follow[i].d.fu = (follow[i].d.fu || 0) + 1; // do not try the same number again and again
+        // a number that keeps failing is dropped after two tries, a single failure (for example the phone was offline) is not held against the dealer
+        follow[i].d.fuFail = (follow[i].d.fuFail || 0) + 1;
+        if (follow[i].d.fuFail >= 2) { follow[i].d.fu = (follow[i].d.fu || 0) + 1; follow[i].d.fuFail = 0; }
         log(`[dealers] follow-up failed: ${e.message}`);
       }
       state._save();
@@ -269,7 +332,7 @@ async function maybeSendSummary(deps, now) {
   b.summaryDay = p.day;
   deps.state._save();
   const s = status(deps.state, now);
-  await notifyStaff(deps, `Dealer broadcast today: ${b.today.n || 0} new dealers messaged${b.today.f ? `, ${b.today.f} follow-ups` : ''}, ${s.queued} still to go, ${s.read} have read it, ${s.replied} have replied (${s.listSent} got the full list), ${s.stopped} said STOP${s.failed ? `, ${s.failed} numbers could not be reached` : ''}.`);
+  await notifyStaff(deps, `Dealer broadcast today: ${b.today.n || 0} new dealers messaged${b.today.r ? `, the new reel to ${b.today.r} more` : ''}${b.today.f ? `, ${b.today.f} follow-ups` : ''}, ${s.queued} still to go, ${s.read} have read it, ${s.replied} have replied (${s.listSent} got the full list), ${s.stopped} said STOP${s.failed ? `, ${s.failed} numbers could not be reached` : ''}.`);
 }
 
 // ---------------------------------------------------------------- what a dealer writes back
@@ -525,4 +588,4 @@ async function handleReply({ deps, chatId, phone, body, data, now }) {
   }
 }
 
-module.exports = { load, status, noteAck, followUpsDue, maybeSendDealerBroadcast, handleReply, messageFor, langOf, inWindow, PDF, STOP, YES_ONLY, LINE };
+module.exports = { requeueFailed, repairFollowUps, reelsDue, load, status, noteAck, followUpsDue, maybeSendDealerBroadcast, handleReply, messageFor, langOf, inWindow, PDF, STOP, YES_ONLY, LINE };

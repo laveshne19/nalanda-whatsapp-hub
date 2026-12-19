@@ -272,3 +272,49 @@ test('a rate reply says it is a bulk rate with MOQ 1 box', async () => {
   await handleEvent(msg('rockerz 203 rate', '919810000001@c.us'), deps);
   assert.match(sent.filter((x) => x.c === '919810000001@c.us').pop().t, /MOQ 1 box/);
 });
+
+test('after a reconnect the failed numbers go back in the queue, and each contacted dealer gets the new reel once', async () => {
+  const { sent, deps } = setup(IST(12));
+  const videos = [];
+  deps.giftingClient.sendVideo = async (c, b64, cap) => { videos.push({ c, cap }); return { messageId: `v${videos.length}` }; };
+  dealers.load(deps.state, LIST);
+  const b = deps.state.data.dealerBroadcast;
+  // pretend the first 3 were sent with the old video, 2 replied or said stop, and 4 failed while the phone was offline
+  const phones = LIST.map((d) => d.phone);
+  b.queue = [];
+  for (const p of phones.slice(0, 5)) { b.done[p] = IST(10); deps.state.data.dealers = deps.state.data.dealers || {}; deps.state.data.dealers[`91${p}@c.us`] = { at: IST(10), lastOut: IST(10), fu: 0, ids: [] }; }
+  deps.state.data.dealers[`91${phones[3]}@c.us`].replied = IST(11);
+  deps.state.data.dealers[`91${phones[4]}@c.us`].stopped = true;
+  for (const p of phones.slice(5, 9)) b.failed[p] = 'session not ready';
+  assert.equal(dealers.requeueFailed(deps.state), 4);
+  assert.deepEqual(Object.keys(b.failed), []);
+  assert.equal(b.queue.length, 4);
+  // new dealers first: intro then the reel
+  await dealers.maybeSendDealerBroadcast(deps);
+  assert.ok(videos.length >= 3 && videos.length <= 4);
+  // when the queue is empty the contacted dealers get the reel alone, never the ones who replied or stopped
+  deps.now = () => IST(12) + 25 * 60000;
+  await dealers.maybeSendDealerBroadcast(deps);
+  deps.now = () => IST(12) + 50 * 60000;
+  await dealers.maybeSendDealerBroadcast(deps);
+  deps.now = () => IST(12) + 75 * 60000;
+  await dealers.maybeSendDealerBroadcast(deps);
+  const reelTo = new Set(videos.map((v) => v.c));
+  assert.ok(reelTo.has(`91${phones[0]}@c.us`) && reelTo.has(`91${phones[1]}@c.us`) && reelTo.has(`91${phones[2]}@c.us`));
+  assert.ok(!reelTo.has(`91${phones[3]}@c.us`), 'a dealer who replied is not sent the reel by the broadcast');
+  assert.ok(!reelTo.has(`91${phones[4]}@c.us`), 'STOP means no more');
+  const count = videos.length;
+  deps.now = () => IST(12) + 100 * 60000;
+  await dealers.maybeSendDealerBroadcast(deps);
+  assert.equal(videos.filter((v) => v.c === `91${phones[0]}@c.us`).length, 1, 'the reel goes out once per dealer');
+  assert.ok(videos.length >= count);
+  assert.doesNotMatch(videos[videos.length - 1].cap, /[–—]/);
+});
+
+test('a follow-up that failed while the phone was offline gets its turn back', () => {
+  const state = new State(null);
+  state.data.dealers = { 'a@c.us': { at: 5, lastOut: 5, fu: 1 }, 'b@c.us': { at: 5, lastOut: 99, fu: 1 } };
+  assert.equal(dealers.repairFollowUps(state), 1);
+  assert.equal(state.data.dealers['a@c.us'].fu, 0);
+  assert.equal(state.data.dealers['b@c.us'].fu, 1);
+});
