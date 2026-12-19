@@ -1,4 +1,5 @@
 'use strict';
+require('./clock');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { handleEvent } = require('../src/handler');
@@ -284,4 +285,61 @@ test('a real corporate gifting enquiry is still answered', async () => {
   const { deps, sent } = setup();
   await handleEvent(msg('I need corporate gifting for 200 employees'), deps);
   assert.ok(sent.length > 0);
+});
+
+// The conversation from the shop's WhatsApp (December): the customer wrote the confirmation code from their order mail
+// (#AB3CDEF45) and their phone number, and the bot asked for an order number all over again. The owner answered by hand with the courier and AWB.
+const SHOP_ORDER = {
+  name: '#10099999', createdAt: '2026-12-18T07:54:40Z', cancelledAt: null, displayFulfillmentStatus: 'FULFILLED', displayFinancialStatus: 'PAID', phone: '+919000011111',
+  customer: { defaultPhoneNumber: { phoneNumber: '+919000011111' } }, shippingAddress: { phone: '9000011111' }, billingAddress: null,
+  fulfillments: [{ status: 'SUCCESS', deliveredAt: null, trackingInfo: [{ company: 'DTDC', number: '7X999000111', url: 'https://www.dtdc.com/track-your-shipment/?awb=7X999000111' }] }],
+};
+function shopFetch(seen) {
+  return async (url, opts) => {
+    const q = JSON.parse(opts.body);
+    seen.push(q.variables.q);
+    if (/OrdersByPhone/.test(q.query)) return { ok: true, json: async () => ({ data: { customers: { edges: q.variables.q.includes('9000011111') ? [{ node: { orders: { edges: [{ node: SHOP_ORDER }] } } }] : [] } } }) };
+    const hit = q.variables.q === 'confirmation_number:AB3CDEF45' || q.variables.q === 'name:#10099999';
+    return { ok: true, json: async () => ({ data: { orders: { edges: hit ? [{ node: SHOP_ORDER }] : [] } } }) };
+  };
+}
+const FROM_ELSE = '919000011111@c.us';
+
+test('a confirmation code like #AB3CDEF45 is looked up and the courier and AWB go back, no second question', async () => {
+  const seen = [];
+  const { deps, sent } = setup({ fetchImpl: shopFetch(seen) });
+  await handleEvent(msg('Hi Nalanda Enterprises, I would like to track my order.\n\nOrder Number: #AB3CDEF45\nEmail/Phone: 9000011111\n\nPlease share my latest order status and tracking details.', { from: FROM_ELSE }), deps);
+  assert.deepEqual(seen, ['confirmation_number:AB3CDEF45']);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /DTDC/);
+  assert.match(sent[0].text, /7X999000111/);
+  assert.doesNotMatch(sent[0].text, /send your order number/i);
+});
+
+test('the bare code on its own is also understood', async () => {
+  const seen = [];
+  const { deps, sent } = setup({ fetchImpl: shopFetch(seen) });
+  await handleEvent(msg('#AB3CDEF45', { from: FROM_ELSE }), deps);
+  assert.match(sent[0].text, /7X999000111/);
+});
+
+test('no order number at all: the phone number in the message, or the sender, finds the latest order', async () => {
+  const seen = [];
+  const a = setup({ fetchImpl: shopFetch(seen) });
+  await handleEvent(msg('track my order, my number is 90000 11111', { from: '919000000001@c.us' }), a.deps);
+  assert.match(a.sent[0].text, /DTDC/);
+  assert.match(a.sent[0].text, /7X999000111/);
+  assert.ok(a.sent.length === 1, 'staff are not pinged for a tracking question');
+  const b = setup({ fetchImpl: shopFetch([]) });
+  await handleEvent(msg('where is my parcel', { from: FROM_ELSE }), b.deps);
+  assert.match(b.sent[0].text, /7X999000111/);
+  const c = setup({ fetchImpl: shopFetch([]) });
+  await handleEvent(msg('track my order', { from: '919000000002@c.us' }), c.deps);
+  assert.match(c.sent[0].text, /order number/);
+});
+
+test('a model name written without a # is not taken for an order code', async () => {
+  const { classify } = require('../src/intents');
+  assert.equal(classify('Rockerz450 price please').orderNumber, null);
+  assert.equal(classify('track order AB3CDEF45').orderNumber, 'AB3CDEF45');
 });

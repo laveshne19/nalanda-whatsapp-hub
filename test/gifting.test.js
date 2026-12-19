@@ -1,4 +1,5 @@
 'use strict';
+require('./clock');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const g = require('../src/gifting');

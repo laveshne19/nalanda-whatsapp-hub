@@ -108,14 +108,17 @@ function orderPhones(node) {
  */
 async function lookupOrder({ shopify, orderNumber, senderPhone, fetchImpl = fetch }) {
   if (!shopify) throw new Error('Shopify is not configured');
-  if (!/^\d{3,8}$/.test(String(orderNumber))) return { found: false };
+  const ref = String(orderNumber);
+  // a shop order number (#10099999) or the confirmation code from the customer's confirmation mail (AB3CDEF45)
+  const byCode = /^(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{8,10}$/i.test(ref);
+  if (!/^\d{3,8}$/.test(ref) && !byCode) return { found: false };
 
   const call = async () => {
     const token = shopify.auth ? await shopify.auth.getToken() : shopify.token;
     return fetchImpl(`https://${shopify.domain}/admin/api/${shopify.apiVersion}/graphql.json`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-shopify-access-token': token },
-      body: JSON.stringify({ query: ORDER_QUERY, variables: { q: `name:#${orderNumber}` } }),
+      body: JSON.stringify({ query: ORDER_QUERY, variables: { q: byCode ? `confirmation_number:${ref.toUpperCase()}` : `name:#${ref}` } }),
       signal: AbortSignal.timeout(15000),
     });
   };
@@ -241,6 +244,51 @@ async function findRecentOrderByPhone({ shopify, senderPhone, days = 30, fetchIm
   };
 }
 
+const BY_PHONE_QUERY = `query OrdersByPhone($q: String!) {
+  customers(first: 3, query: $q) {
+    edges { node {
+      orders(first: 3, sortKey: CREATED_AT, reverse: true) {
+        edges { node { name cancelledAt createdAt displayFulfillmentStatus displayFinancialStatus fulfillments(first: 5) { status deliveredAt trackingInfo { company number url } } } }
+      }
+    } }
+  }
+}`;
+
+/**
+ * The newest order of the customer saved under this phone number (read only). Works however long ago it was placed.
+ * @returns {Promise<{found:false}|{found:true, order:object}>}
+ */
+async function findOrderByCustomerPhone({ shopify, phone, fetchImpl = fetch }) {
+  if (!shopify) throw new Error('Shopify is not configured');
+  const key = phoneKey(phone);
+  if (!key) return { found: false };
+  const call = async () => {
+    const token = shopify.auth ? await shopify.auth.getToken() : shopify.token;
+    return fetchImpl(`https://${shopify.domain}/admin/api/${shopify.apiVersion}/graphql.json`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-shopify-access-token': token },
+      body: JSON.stringify({ query: BY_PHONE_QUERY, variables: { q: `phone:+91${key}` } }),
+      signal: AbortSignal.timeout(15000),
+    });
+  };
+  let res = await call();
+  if (res.status === 401 && shopify.auth) {
+    shopify.auth.invalidate();
+    res = await call();
+  }
+  if (!res.ok) throw new Error(`Shopify HTTP ${res.status}`);
+  const body = await res.json();
+  if (body.errors && body.errors.length) throw new Error('Shopify GraphQL error');
+  const orders = [];
+  for (const c of (body.data && body.data.customers && body.data.customers.edges) || []) {
+    for (const o of (c.node.orders && c.node.orders.edges) || []) orders.push(o.node);
+  }
+  orders.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const hit = orders[0];
+  if (!hit) return { found: false };
+  return { found: true, order: { name: hit.name, cancelledAt: hit.cancelledAt, fulfillmentStatus: hit.displayFulfillmentStatus, financialStatus: hit.displayFinancialStatus, fulfillments: hit.fulfillments || [] } };
+}
+
 const SHIPPED_QUERY = `query Shipped($q: String!) {
   orders(first: 100, sortKey: UPDATED_AT, reverse: true, query: $q) {
     edges { node {
@@ -294,4 +342,4 @@ async function listRecentShipments({ shopify, hours = 30, fetchImpl = fetch, now
   return out;
 }
 
-module.exports = { lookupOrder, findRecentOrderByPhone, listRecentShipments, phoneKey, createTokenProvider };
+module.exports = { lookupOrder, findOrderByCustomerPhone, findRecentOrderByPhone, listRecentShipments, phoneKey, createTokenProvider };

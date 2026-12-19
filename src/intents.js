@@ -12,8 +12,29 @@ const ORDER_NO_BARE = /\b(\d{3,8})\b/;
 const SPEC_AFTER = /^\s*(watts?|w\b|mah|gb|tb|mm|cm|inch(es)?|hz|db|hrs?|hours?|mins?|minutes?|rs\b|rupees?|\/-|pcs|pieces?|units?|nos\b)/i;
 const MONEY_BEFORE = /(?:₹|rs\.?|inr|rupees?)\s*$/i;
 
+// The confirmation code in the customer's order mail, like AB3CDEF45: 8 to 10 letters and digits, with both kinds present.
+function extractConfirmationCode(t) {
+  const re = /(#?)\b([A-Za-z0-9]{8,10})\b/g;
+  let m;
+  while ((m = re.exec(t))) {
+    const code = m[2];
+    if (!/[A-Za-z]/.test(code) || !/\d/.test(code)) continue;
+    if (m[1] !== '#' && code !== code.toUpperCase()) continue; // without a # sign only a code typed in capitals counts (not Rockerz450)
+    if (m[1] === '#' || /\b(order|track(ing)?|confirmation|status)\b/i.test(t) || t.trim().replace(/^#/, '') === code) return code.toUpperCase();
+  }
+  return null;
+}
+
+/** A 10 digit Indian mobile number written anywhere in the message, or null. */
+function phoneFromText(text) {
+  const m = String(text || '').replace(/(?<=\d)[\s-](?=\d)/g, '').match(/(?<!\d)(?:\+?91)?([6-9]\d{9})(?!\d)/);
+  return m ? m[1] : null;
+}
+
 function extractOrderNumber(text) {
   const t = String(text || '');
+  const code = extractConfirmationCode(t);
+  if (code) return code;
   const prefixed = t.match(ORDER_NO_PREFIXED);
   if (prefixed) return prefixed[1];
   // A bare number counts only when it is not part of a longer digit run,
@@ -83,11 +104,11 @@ function classify(text) {
     // "order 1234" with no other context is almost always a tracking question
     return { intent: orderNumber && /^\s*(order\s*)?#?\d+\s*$/i.test(t) ? 'tracking' : 'order', orderNumber };
   }
-  if (orderNumber && /^\s*#?\d{3,8}\s*$/.test(t)) return { intent: 'tracking', orderNumber };
+  if (orderNumber && /^\s*#?(\d{3,8}|[A-Za-z0-9]{8,10})\s*$/.test(t)) return { intent: 'tracking', orderNumber };
   // someone telling us what they are looking for: a product word, and either a need word or a short message
   if (PRODUCT_WORDS.test(t) && (NEED_WORDS.test(t) || t.split(/\s+/).length <= 10)) return { intent: 'need', orderNumber: null };
   if (RE.greeting.test(t)) return { intent: 'menu', orderNumber: null };
   return { intent: 'unknown', orderNumber: null };
 }
 
-module.exports = { classify, extractOrderNumber };
+module.exports = { classify, extractOrderNumber, phoneFromText };

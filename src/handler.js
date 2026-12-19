@@ -2,10 +2,10 @@
 const { readMedia } = require('./readmedia');
 const catalogue = require('./catalogue');
 const { pickVariant: v2 } = require('./humanize');
-const { classify, extractOrderNumber } = require('./intents');
+const { classify, extractOrderNumber, phoneFromText } = require('./intents');
 const brands = require('./brands');
 const { T, orderStatus, staffNote, leadNew, leadAlert } = require('./templates');
-const { lookupOrder, findRecentOrderByPhone, phoneKey } = require('./shopify');
+const { lookupOrder, findOrderByCustomerPhone, findRecentOrderByPhone, phoneKey } = require('./shopify');
 const leads = require('./leads');
 const qualify = require('./qualify');
 const gifting = require('./gifting');
@@ -595,7 +595,26 @@ async function lookup({ deps, orderNumber, phone }) {
 
 async function handleTracking({ deps, chatId, phone, body, orderNumber, now }) {
   const { config, state } = deps;
-  if (!orderNumber) return reply(deps, chatId, T.askOrderNumber(chatId), 'tracking', now);
+  if (!orderNumber) {
+    // No order number: the phone number is enough. Use the one written in the message, else the one they are writing from.
+    const typed = phoneFromText(body);
+    const tries = [...new Set([typed, phoneKey(phone)].filter(Boolean))];
+    if (!config.shopify || !tries.length) return reply(deps, chatId, T.askOrderNumber(chatId), 'tracking', now);
+    for (const p of tries) {
+      let r;
+      try {
+        r = await findOrderByCustomerPhone({ shopify: config.shopify, phone: p, fetchImpl: deps.fetchImpl });
+      } catch (e) {
+        (deps.log || console.error)('[tracking] phone lookup failed', e.message);
+        return reply(deps, chatId, T.lookupFailed(), 'tracking', now, { handoff: { kind: 'Order tracking (lookup failed)', phone, body }, startHandoff: true });
+      }
+      if (!r.found) continue;
+      state.bump('tracking_answered', now);
+      const own = p === phoneKey(phone);
+      return reply(deps, chatId, orderStatus(r.order), 'tracking', now, own ? {} : { staffText: staffNote(`Order ${r.order.name} status sent by phone number written in the message (payment: ${r.order.financialStatus || 'unknown'}, ${r.order.fulfillmentStatus || 'unknown'})`, `+${phone || 'unknown'}`, body) });
+    }
+    return reply(deps, chatId, T.askOrderNumber(chatId), 'tracking', now);
+  }
 
   if (!config.shopify) {
     return reply(deps, chatId, T.lookupFailed(), 'tracking', now, {
