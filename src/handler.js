@@ -19,6 +19,7 @@ const { buildReport, leadsText } = require('./report');
 const { notifyStaff, sendDirect } = require('./notify');
 const { alertStaff, isBulky } = require('./alerts');
 const dealers = require('./dealers');
+const directory = require('./directory');
 
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
@@ -196,6 +197,13 @@ async function handleEvent(payload, deps) {
         startHandoff: true,
       });
     }
+    // a picture or file of our own invoice or letterhead, or anything from a party we already know, is not a new enquiry
+    const known = directory.lookup(state, phone);
+    if (OUR_PAPER.test(seen.text || '') || (known && !PRODUCT_TEXT(seen.text))) {
+      const what = OUR_PAPER.test(seen.text || '') ? 'a copy of one of our own bills or papers' : 'a picture or file';
+      const peek = seen.text ? ` (it says: ${seen.text.replace(/\s+/g, ' ').slice(0, 160)})` : '';
+      return passToTeam({ deps, chatId, phone, body: seen.text || '', now, who: known && known.n, kind: `Sent ${what}${peek}`, lang: 'hi' });
+    }
     if (seen.text) {
       const openP = state.peekPending(chatId, now);
       const kindP = /^(document)$/.test(data.type || '') ? 'document' : 'picture';
@@ -265,8 +273,13 @@ async function handleEvent(payload, deps) {
     const asksGift =
       ['order', 'need', 'bulk'].includes(intent) ||
       (intent === 'invoice' && !orderNumber) ||
-      (intent === 'unknown' && (gifting.PRODUCT_ANY.test(body) || gifting.GIFT_WORDS.test(body) || body.trim().split(/\s+/).length >= 4));
+      (intent === 'unknown' && PRODUCT_TEXT(body));
     if (asksGift) return startQualify({ deps, chatId, phone, body, source: 'text', now });
+    // a few words that are not about anything we sell ("share Rapido details", "send me his number"): never run the product questions, hand it to the team
+    if (intent === 'unknown' && body.trim().split(/\s+/).length >= 3) {
+      const known = directory.lookup(state, phone);
+      return passToTeam({ deps, chatId, phone, body, now, who: known && known.n, kind: 'Message I could not place (not about a product)', lang: dealers.langOf(body) });
+    }
   }
 
   switch (intent) {
@@ -524,6 +537,26 @@ async function isKnownContact(deps, chatId, now) {
     (deps.log || (() => {}))(`[gifting] could not check history for ${maskPhone(chatId)}: ${e.message}`);
     return true; // not sure, so stay silent rather than answer a supplier
   }
+}
+
+// ---------------------------------------------------------------- things that are not product enquiries
+
+const OUR_PAPER = /\b(tax\s*invoice|nalanda\s*enterprises|invoice\s*(no|number|#)|gstin|irn\b|e-?way\s*bill|delivery\s*challan|credit\s*note)\b/i;
+const PRODUCT_TEXT = (t) => Boolean(t) && (gifting.PRODUCT_ANY.test(t) || gifting.GIFT_WORDS.test(t));
+
+/**
+ * Something we cannot place. No product questions: one short human line (or nothing for a known contact the team already talks to),
+ * and the owner is told exactly what came in so a person can answer.
+ */
+async function passToTeam({ deps, chatId, phone, body, now, kind, who, lang }) {
+  const line = lang === 'en'
+    ? v2(chatId, ['Okay sir, I am passing this to the team and will let you know here.', 'Noted sir, let me check this with the team and get back to you.'])
+    : v2(chatId, ['Theek hai sir, main team ko bhej deta hoon, abhi yahin bata dunga.', 'Ji sir, main dekh ke batata hoon, thoda time dijiye.']);
+  deps.state.bump('passed_to_team', now);
+  return reply(deps, chatId, line, 'to_team', now, {
+    handoff: { kind: `${who ? `${who}: ` : ''}${kind}`, phone, body: String(body || '').slice(0, 300) },
+    startHandoff: true,
+  });
 }
 
 // ---------------------------------------------------------------- finding out what the customer needs

@@ -143,3 +143,41 @@ test('phone models are separate items and "100 units for each model" applies to 
   assert.match(g.summary(r.meta), /Samsung A17 5g/i);
   assert.match(g.summary(r.meta), /Samsung A16 5g/i);
 });
+
+function chatDeps(extra = {}) {
+  const sent = [];
+  const deps = {
+    state: new State(null), channel: 'gifting',
+    openwa: { sendText: async (c, t) => { sent.push({ c, t }); return { messageId: `m${sent.length}` }; }, media: async () => Buffer.from('x'), ...(extra.openwa || {}) },
+    config: { staffChat: '919999900000@c.us', staffReplyPauses: false, limits: { repliesPerChatPerHour: 20, handoffHours: 12 }, shopify: null },
+    log: () => {},
+    ...(extra.rest || {}),
+  };
+  const ev = (body, n, type = 'chat') => ({ event: 'message.received', idempotencyKey: `c${n}`, data: { id: `c${n}`, from: '919876543210@c.us', body, type, isGroup: false } });
+  return { sent, deps, ev };
+}
+
+test('a request for someone else details is passed to the team, no product questions', async () => {
+  const { sent, deps, ev } = chatDeps();
+  await handleEvent(ev('Rapido ki details share karva do', 1), deps);
+  const toCustomer = sent.filter((m) => m.c.startsWith('919876543210'));
+  assert.equal(toCustomer.length, 1);
+  assert.ok(!/which products|kitne pieces|budget|how many/i.test(toCustomer[0].t));
+  assert.match(toCustomer[0].t, /team|dekh/i);
+  assert.ok(deps.state.data.digest.some((d) => /could not place/i.test(d.text)));
+});
+
+test('a picture of our own invoice is not a new enquiry', async () => {
+  const { sent, deps, ev } = chatDeps({ rest: { readMedia: async () => ({ text: 'TAX INVOICE Nalanda Enterprises Invoice No 1234 Power bank Smart watch Total 41000 Chandigarh', kind: 'photo' }) } });
+  await handleEvent(ev('', 1, 'image'), deps);
+  const toCustomer = sent.filter((m) => m.c.startsWith('919876543210'));
+  assert.equal(toCustomer.length, 1);
+  assert.ok(!/budget|which products|how many pieces|phones/i.test(toCustomer[0].t));
+  assert.ok(deps.state.data.digest.some((d) => /own bills or papers/i.test(d.text)));
+});
+
+test('a real product enquiry still gets the questions', async () => {
+  const { sent, deps, ev } = chatDeps();
+  await handleEvent(ev('Need 100 earbuds for employees, Chandigarh', 1), deps);
+  assert.ok(sent.some((m) => /earbuds/i.test(m.t)));
+});
