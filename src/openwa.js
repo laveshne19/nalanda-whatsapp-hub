@@ -178,7 +178,16 @@ function createClient({ baseUrl, apiKey, sessionId, fetchImpl = fetch, timeoutMs
     return { created: true };
   }
 
-  return { sendText, sendDocument, sendImage, sendVideo, listChats, history, media, contact, profilePicture, ensureWebhook };
+  /** Connection state of this number ("ready", "disconnected", ...). Read only. */
+  async function status() {
+    const res = await fetchImpl(`${base}/api/sessions/${enc}`, { headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(timeoutMs) });
+    if (!res.ok) throw new Error(`OpenWA session status failed: HTTP ${res.status}`);
+    const j = await res.json();
+    const d = j && j.data ? j.data : j;
+    return String((d && d.status) || 'unknown').toLowerCase();
+  }
+
+  return { sendText, sendDocument, sendImage, sendVideo, listChats, history, media, contact, profilePicture, ensureWebhook, status };
 }
 
 module.exports = { verifySignature, createClient };

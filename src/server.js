@@ -21,6 +21,7 @@ const cloudCh = require('./cloud');
 const { createHumanizer } = require('./humanize');
 const { handleApp } = require('./app');
 const directory = require('./directory');
+const health = require('./health');
 
 const MAX_BODY = 256 * 1024;
 const MAX_LEAD_BODY = 32 * 1024;
@@ -325,6 +326,7 @@ if (require.main === module) {
   const deps = { config, state, openwa, payClient, log, humanize, giftingClient, gifting2Client: gifting2ForServer };
   const giftingDeps = giftingClient ? { ...deps, channel: 'gifting', openwa: cloudCh.facade({ cloud: giftingClient, openwa, config }) } : null;
   const tick = () => {
+    health.checkHealth({ ...deps, payClient }).catch((e) => log(`[health] ${e.message}`));
     maybeSendDigest(deps).catch((e) => log(`[digest] ${e.message}`));
     maybeSendBoatList(deps).catch((e) => log(`[boatlist] ${e.message}`));
     dealers.maybeSendDealerBroadcast(deps).catch((e) => log(`[dealers] ${e.message}`));
