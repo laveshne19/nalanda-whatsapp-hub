@@ -181,3 +181,31 @@ test('a real product enquiry still gets the questions', async () => {
   await handleEvent(ev('Need 100 earbuds for employees, Chandigarh', 1), deps);
   assert.ok(sent.some((m) => /earbuds/i.test(m.t)));
 });
+
+test('a message the rules cannot place is read by the model: a product need gets the questions', async () => {
+  const { sent, deps, ev } = chatDeps({ rest: { llm: { read: async () => ({ kind: 'product_enquiry', lang: 'en' }) } } });
+  await handleEvent(ev('looking for something nice for our clients this season', 1), deps);
+  const toCustomer = sent.filter((m) => m.c.startsWith('919876543210'));
+  assert.equal(toCustomer.length, 1);
+  assert.ok(!/team ko bhej|passing this to the team/i.test(toCustomer[0].t));
+});
+
+test('the model calling a message another request still sends it to the team', async () => {
+  const { sent, deps, ev } = chatDeps({ rest: { llm: { read: async () => ({ kind: 'other_request', lang: 'en' }) } } });
+  await handleEvent(ev('please share the details of your accountant person', 1), deps);
+  const toCustomer = sent.filter((m) => m.c.startsWith('919876543210'));
+  assert.equal(toCustomer.length, 1);
+  assert.match(toCustomer[0].t, /team|check/i);
+});
+
+test('chitchat that the rules cannot place gets no reply', async () => {
+  const { sent, deps, ev } = chatDeps({ rest: { llm: { read: async () => ({ kind: 'chitchat', lang: 'en' }) } } });
+  await handleEvent(ev('ok great thanks a lot for that', 1), deps);
+  assert.equal(sent.filter((m) => m.c.startsWith('919876543210')).length, 0);
+});
+
+test('with the model switched off, the old behaviour stays', async () => {
+  const { sent, deps, ev } = chatDeps();
+  await handleEvent(ev('please share the details of your accountant person', 1), deps);
+  assert.equal(sent.filter((m) => m.c.startsWith('919876543210')).length, 1);
+});

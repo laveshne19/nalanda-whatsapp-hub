@@ -278,7 +278,14 @@ async function handleEvent(payload, deps) {
     // a few words that are not about anything we sell ("share Rapido details", "send me his number"): never run the product questions, hand it to the team
     if (intent === 'unknown' && body.trim().split(/\s+/).length >= 3) {
       const known = directory.lookup(state, phone);
-      return passToTeam({ deps, chatId, phone, body, now, who: known && known.n, kind: 'Message I could not place (not about a product)', lang: dealers.langOf(body) });
+      // the plain rules cannot place it: let the reader take a look. It only sorts the message, our own wording does the replying.
+      const seen = deps.llm ? await deps.llm.read(body) : null;
+      if (seen && seen.kind === 'product_enquiry') return startQualify({ deps, chatId, phone, body, source: 'text', now });
+      if (seen && seen.kind === 'chitchat') {
+        state.bump('silent', now);
+        return { action: 'silent' };
+      }
+      return passToTeam({ deps, chatId, phone, body, now, who: known && known.n, kind: 'Message I could not place (not about a product)', lang: seen ? seen.lang : dealers.langOf(body) });
     }
   }
 

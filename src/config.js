@@ -51,6 +51,8 @@ function fromEnv(env = process.env) {
     app: (env.APP_CODE || '').trim().length >= 10 ? { code: env.APP_CODE.trim() } : null,
     // Optional: describes pictures that have no words (product photos, damage). Needs an Anthropic API key.
     vision: (env.ANTHROPIC_API_KEY || '').trim() ? { key: env.ANTHROPIC_API_KEY.trim(), model: (env.VISION_MODEL || 'claude-sonnet-5-5').trim() } : null,
+    // Optional: an NVIDIA hosted model that reads messages the plain rules cannot place. Off unless a key is set.
+    nvidia: (env.NVIDIA_API_KEY || '').trim() ? { apiKey: env.NVIDIA_API_KEY.trim(), model: (env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b').trim() } : null,
     humanDelay: (env.HUMAN_DELAY || 'true').trim().toLowerCase() !== 'false',
     wholesaleContact: (env.WHOLESALE_CONTACT || '').trim() || null,
     reportHourIst: Number(env.REPORT_HOUR_IST || 20),
