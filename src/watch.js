@@ -11,7 +11,7 @@ const istDow = (now) => new Date(now + 330 * 60000).getUTCDay();
 
 function targetsStatus(state, today) {
   const su = state.data.staffUpdate || {};
-  if (su.date === today) return 'sent';
+  if (su.lastSend === today) return 'sent';
   if (su.progress || su.pending) return 'waiting';
   return 'not_received';
 }
@@ -62,7 +62,7 @@ function dailyJobs(state, now = Date.now()) {
   const c = state.data.collections || {};
   return {
     today,
-    targets: { status: targetsStatus(state, today), lastFileDate: su.asOf || null, lastSentDay: su.date || null, waitingFor: su.pending ? (su.pending.messages || []).length : 0, retrying: su.progress ? Object.keys(su.progress.problems || {}) : [] },
+    targets: { status: targetsStatus(state, today), lastFileDate: su.asOf || null, lastSentDay: su.lastSend || null, waitingFor: su.pending ? (su.pending.messages || []).length : 0, retrying: su.progress ? Object.keys(su.progress.problems || {}) : [] },
     collections: { status: collectionsStatus(state, today), roundsDoneToday: c.day === today ? (c.done || []).length : 0, rounds: 3, waitingFor: c.pending ? (c.pending.items || []).filter((i) => !i.done).length : 0 },
     digestQueued: (state.data.digest || []).length,
     numbers: Object.fromEntries(Object.entries((state.data.health && state.data.health.lines) || {}).map(([k, v]) => [k, v.status])),

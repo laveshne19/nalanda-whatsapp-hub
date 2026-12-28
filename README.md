@@ -70,7 +70,7 @@ panel, never in the repository.
 ## Daily salesperson collection messages
 
 The statements app on the office PC writes `salesperson_messages_LATEST.json`. `tools/office-pc/push-salesperson-messages.ps1`
-posts it (signed with `STAFF_UPDATE_SECRET`) to `/report/salesperson-messages`. The hub sends each message to that one
+posts it (signed with `STAFF_UPDATE_SECRET`) to `/report/salesperson-messages`. Run `tools/office-pc/setup-office-pc.ps1` once on the office PC: it asks for the secret, saves it as a Windows user setting, downloads the push script, schedules it at 09:50, 12:50 and 16:20, and runs it once as a test. The hub sends each message to that one
 salesperson from the main number three times a day (10:00, 13:00 and 16:30 IST, each round with the freshest file of that
 day, never the same file twice) and ends it with a short Hinglish nudge about old parties and incentive. If the file has no
 phone, the hub uses the number it already learned for that person from the daily target messages. Old files are refused, numbers outside `STAFF_UPDATE_ALLOW` are skipped,

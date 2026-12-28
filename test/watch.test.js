@@ -29,7 +29,7 @@ test('when no target file and no collection file arrived, the owner is told once
 
 test('nothing is said when the files came and went out', async () => {
   const { deps, sent } = setup(IST(28, 12, 5));
-  deps.state.data.staffUpdate = { date: '2026-12-28', asOf: '2026-12-28' };
+  deps.state.data.staffUpdate = { date: '2026-12-28', lastSend: '2026-12-28', asOf: '2026-12-28' };
   deps.state.data.collections = { day: '2026-12-28', done: [0], pending: null };
   assert.equal(await maybeWatchDaily(deps), false);
   assert.equal(sent.length, 0);
@@ -53,11 +53,19 @@ test('it waits for the hour, and Sunday is a rest day', async () => {
 
 test('the jobs summary has no numbers, links or secrets', () => {
   const { deps } = setup(IST(28, 12, 5));
-  deps.state.data.staffUpdate = { date: '2026-12-28', asOf: '2026-12-28', pending: null };
+  deps.state.data.staffUpdate = { date: '2026-12-28', lastSend: '2026-12-28', asOf: '2026-12-28', pending: null };
   deps.state.data.collections = { day: '2026-12-28', done: [0, 1], pending: { day: '2026-12-28', items: [{ name: 'A', chat: '919876543210@c.us', text: 'https://x/#k=abc', done: false }] } };
   const j = dailyJobs(deps.state, IST(28, 12, 5));
   assert.equal(j.targets.status, 'sent');
   assert.equal(j.collections.roundsDoneToday, 2);
   assert.equal(j.collections.waitingFor, 1);
   assert.ok(!/9198765|#k=|abc/.test(JSON.stringify(j)));
+});
+
+test('a day that was only marked as handled, with an old file, is not reported as sent', async () => {
+  const { deps, sent } = setup(IST(28, 12, 5));
+  deps.state.data.staffUpdate = { date: '2026-12-28', asOf: '2026-12-23', hash: 'x' }; // the old code marked the day handled with nothing sent
+  assert.equal(dailyJobs(deps.state, IST(28, 12, 5)).targets.status, 'not_received');
+  await maybeWatchDaily(deps);
+  assert.match(sent[0].t, /last one was for 2026-12-23/);
 });

@@ -38,6 +38,7 @@ test('sends each message from the right number, once a day, and tells the owner'
   assert.equal(sent[1].tag, 'pay');
   assert.equal(sent[1].text, 'Hi team , sales 27%');
   assert.match(sent[2].text, /Target messages sent: 2 of 2/);
+  assert.equal(deps.state.data.staffUpdate.lastSend, '2026-11-25');
   const n = sent.length;
   assert.equal(await maybeSendStaffUpdates(deps), 0);
   assert.equal(sent.length, n);

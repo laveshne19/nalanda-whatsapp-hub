@@ -117,6 +117,7 @@ async function maybeSendStaffUpdates(deps) {
   const left = Object.entries(prog.problems).map(([k, v]) => `${k} (${v})`);
   su.pending = null;
   su.progress = null;
+  if (prog.sent > 0) su.lastSend = today; // the day is only 'sent' when messages really went out
   su.hash = hash;
   su.asOf = asOf;
   su.date = today;
