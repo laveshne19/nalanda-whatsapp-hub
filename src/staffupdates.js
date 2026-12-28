@@ -78,40 +78,54 @@ async function maybeSendStaffUpdates(deps) {
   }
 
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
-  let sent = 0;
-  const problems = [];
+  const asOf = got.json.asOf || null;
+  const prog = su.progress && su.progress.asOf === asOf ? su.progress : (su.progress = { asOf, total: got.json.messages.length, sent: 0, problems: {} });
+  const skipped = Array.isArray(got.json.skipped) ? got.json.skipped : [];
+  const failed = [];
+  let sentNow = 0;
   for (const m of got.json.messages) {
     const text = cleanText(m.text);
     if (!m.chat || !text) continue;
+    const who = m.key || m.chat;
     const client = m.session === 'pay' ? deps.payClient : deps.openwa;
     if (!client) {
-      problems.push(`${m.key || m.chat} (that number is not connected to the hub)`);
+      prog.problems[who] = 'that number is not connected to the hub';
+      failed.push(m);
       continue;
     }
     try {
       state.rememberBotText(m.chat, text, now);
       await client.sendText(m.chat, text);
-      sent += 1;
+      sentNow += 1;
+      prog.sent += 1;
+      delete prog.problems[who];
     } catch (e) {
-      problems.push(`${m.key || m.chat} (${e.message})`);
+      prog.problems[who] = e.message;
+      failed.push(m);
     }
     await sleep(PAUSE_MS);
   }
-  if (sent === 0 && problems.length) {
-    // nothing went out (for example the WhatsApp number was reconnecting): keep the numbers and try again later
+  const lateInDay = istHour(now) >= cfg.lastHour;
+  if (failed.length && !lateInDay) {
+    // some (or all) did not go: keep only those people and try again in 20 minutes, the others are never sent twice
     deps._suAt = now;
-    log(`[staffupdates] nothing sent, will retry: ${problems.join(', ')}`);
-    if (!su.pending) su.pending = got.json;
+    log(`[staffupdates] ${sentNow} sent, ${failed.length} will be retried: ${failed.map((m) => m.key || m.chat).join(', ')}`);
+    su.pending = { asOf, skipped, messages: failed };
     state._save();
-    return 0;
+    return sentNow;
   }
+  const left = Object.entries(prog.problems).map(([k, v]) => `${k} (${v})`);
   su.pending = null;
+  su.progress = null;
   su.hash = hash;
-  su.asOf = got.json.asOf || null;
+  su.asOf = asOf;
   su.date = today;
   state._save();
-  await notifyStaff(deps, `Target messages sent: ${sent} of ${got.json.messages.length}.${problems.length ? ` Problems: ${problems.join(', ')}.` : ''}`);
-  return sent;
+  const parts = [`Target messages sent: ${prog.sent} of ${prog.total}.`];
+  if (left.length) parts.push(`Not sent: ${left.join(', ')}.`);
+  if (skipped.length) parts.push(`Left out because the number is not on the allowed list: ${skipped.join(', ')}.`);
+  await notifyStaff(deps, parts.join(' '));
+  return sentNow;
 }
 
 module.exports = { maybeSendStaffUpdates, fetchUpdates, cleanText };

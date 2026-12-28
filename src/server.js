@@ -105,11 +105,18 @@ function createServer({ config, state, openwa, fetchImpl, log = console.log, clo
       } catch {
         return send(400, 'bad json');
       }
-      const okMsg = (m) => m && typeof m.chat === 'string' && /@(c|g)\.us$/.test(m.chat) && typeof m.text === 'string' && m.text.length > 0 && config.staffUpdates.allow && config.staffUpdates.allow.includes(m.chat);
-      if (!j || !/^\d{4}-\d{2}-\d{2}$/.test(String(j.asOf || '')) || !Array.isArray(j.messages) || !j.messages.length || j.messages.length > 20 || !j.messages.every(okMsg)) return send(400, 'bad update');
+      const shaped = (m) => m && typeof m.chat === 'string' && /@(c|g)\.us$/.test(m.chat) && typeof m.text === 'string' && m.text.length > 0;
+      if (!j || !/^\d{4}-\d{2}-\d{2}$/.test(String(j.asOf || '')) || !Array.isArray(j.messages) || !j.messages.length || j.messages.length > 20 || !j.messages.every(shaped)) return send(400, 'bad update');
+      // one number that is not on the allowed list must not stop everybody else's target: send the rest, and say who was left out
+      const allow = config.staffUpdates.allow || [];
+      const ok = j.messages.filter((m) => allow.includes(m.chat));
+      const skipped = j.messages.filter((m) => !allow.includes(m.chat)).map((m) => String(m.key || 'someone').slice(0, 40));
+      if (!ok.length) return send(400, 'bad update');
       const su = state.data.staffUpdate || (state.data.staffUpdate = { hash: null, asOf: null, date: null });
-      collections.learnBook(state, j.messages);
-      su.pending = { asOf: j.asOf, messages: j.messages.map((m) => ({ key: String(m.key || '').slice(0, 40), chat: m.chat, session: m.session === 'pay' ? 'pay' : 'hub', text: m.text })) };
+      // the office PC posts several times a day: a day that is done, or half sent, is never started again
+      if (su.asOf === j.asOf || (su.progress && su.progress.asOf === j.asOf)) return send(200, 'ok');
+      collections.learnBook(state, ok);
+      su.pending = { asOf: j.asOf, skipped, messages: ok.map((m) => ({ key: String(m.key || '').slice(0, 40), chat: m.chat, session: m.session === 'pay' ? 'pay' : 'hub', text: m.text })) };
       state._save();
       return send(200, 'ok');
     }

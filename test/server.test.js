@@ -193,3 +193,31 @@ test('signed daily target numbers are stored; unsigned or malformed ones are ref
     assert.equal((await fetch(url, { method: 'POST', body: other, headers: { 'x-update-signature': sig(other) } })).status, 400);
   } finally { server.close(); }
 });
+
+test('one number that is not allowed does not stop everybody else, and a day that is started is not started again', async () => {
+  const state = new State(null);
+  const config = { webhookSecret: SECRET, shopify: null, staffChat: null, staffReplyPauses: false, limits: {}, staffUpdates: { secret: 'update-secret-for-tests-1', url: null, allow: ['918437842722@c.us', '919876500001@c.us'] } };
+  const server = createServer({ config, state, openwa: {}, log: () => {} });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/report/staff-updates`;
+  const sig = (b) => 'sha256=' + crypto.createHmac('sha256', 'update-secret-for-tests-1').update(b).digest('hex');
+  const post = (o) => { const b = JSON.stringify(o); return fetch(url, { method: 'POST', body: b, headers: { 'x-update-signature': sig(b) } }); };
+  const msgs = [
+    { key: 'Navneet', chat: '918437842722@c.us', text: 'Hi Navneet' },
+    { key: 'Rajeev', chat: '911234567890@c.us', text: 'Hi Rajeev' },
+    { key: 'Rohit', chat: '919876500001@c.us', text: 'Hi Rohit' },
+  ];
+  try {
+    assert.equal((await post({ asOf: '2026-11-24', messages: msgs })).status, 200);
+    const p = state.data.staffUpdate.pending;
+    assert.deepEqual(p.messages.map((m) => m.key), ['Navneet', 'Rohit']);
+    assert.deepEqual(p.skipped, ['Rajeev']);
+    // half way through the day: the PC posts again, the people already served must not be queued again
+    state.data.staffUpdate.progress = { asOf: '2026-11-24', total: 2, sent: 1, problems: {} };
+    state.data.staffUpdate.pending = { asOf: '2026-11-24', messages: [msgs[0]] };
+    assert.equal((await post({ asOf: '2026-11-24', messages: msgs })).status, 200);
+    assert.equal(state.data.staffUpdate.pending.messages.length, 1);
+    // a number nobody allowed at all is still refused
+    assert.equal((await post({ asOf: '2026-11-25', messages: [msgs[1]] })).status, 400);
+  } finally { server.close(); }
+});
