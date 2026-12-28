@@ -23,6 +23,7 @@ services:
       - /tmp
     pids_limit: 2048
     mem_limit: 4g
+    cpu_shares: 2048
     # Chromium crashes ('Page crashed') with Docker's default 64 MB shared memory
     shm_size: '1gb'
     ports:
@@ -46,6 +47,7 @@ services:
       - MCP_ENABLED=true
       - MCP_READONLY=true
       - WWEBJS_WEB_VERSION=off
+      - WWEBJS_AUTH_TIMEOUT_MS=180000
       # the hub needs the sender's phone number in each incoming message
       - RESOLVE_LID_TO_PHONE=true
       # allow OpenWA to call the hub on the private network (blocked by default)
@@ -102,6 +104,8 @@ services:
       - APP_CODE=${APP_CODE:-}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - VISION_MODEL=${VISION_MODEL:-}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - NVIDIA_MODEL=${NVIDIA_MODEL:-}
       - GIFTING_OPENWA_KEY=${GIFTING_OPENWA_KEY:-}
       - GIFTING_SESSION_ID=${GIFTING_SESSION_ID:-}
       - GIFTING2_OPENWA_KEY=${GIFTING2_OPENWA_KEY:-}
