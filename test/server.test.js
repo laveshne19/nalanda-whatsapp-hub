@@ -221,3 +221,22 @@ test('one number that is not allowed does not stop everybody else, and a day tha
     assert.equal((await post({ asOf: '2026-11-25', messages: [msgs[1]] })).status, 400);
   } finally { server.close(); }
 });
+
+test('the jobs status call is signed, read only and carries no phone numbers', async () => {
+  const state = new State(null);
+  state.data.staffUpdate = { date: '2026-12-01', asOf: '2026-12-01' };
+  const config = { webhookSecret: SECRET, shopify: null, staffChat: null, staffReplyPauses: false, limits: {}, staffUpdates: { secret: 'update-secret-for-tests-1', url: null, allow: [] } };
+  const server = createServer({ config, state, openwa: {}, log: () => {} });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${server.address().port}/report/jobs-status`;
+  const body = '{}';
+  const sig = 'sha256=' + crypto.createHmac('sha256', 'update-secret-for-tests-1').update(body).digest('hex');
+  try {
+    assert.equal((await fetch(url, { method: 'POST', body })).status, 401);
+    const r = await fetch(url, { method: 'POST', body, headers: { 'x-update-signature': sig } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.ok(['sent', 'waiting', 'not_received'].includes(j.targets.status));
+    assert.equal(j.collections.rounds, 3);
+  } finally { server.close(); }
+});

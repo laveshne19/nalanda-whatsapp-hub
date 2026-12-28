@@ -51,6 +51,14 @@ No install step, there are no dependencies. Needs Node 20 or newer.
 - Keyword rules are in `src/intents.js`. Add a phrase and a test next to it.
 - Lead grading thresholds are in `src/leads.js` (`grade`). Confirm the real minimum order quantities with the team before changing what the bot tells customers.
 
+## Daily jobs and the early warning
+
+The target messages and the salesperson collection messages are sent by the hub, but only after the office PC posts its file
+(`/report/staff-updates` and `/report/salesperson-messages`). If a file has not arrived, the owner gets one WhatsApp note about it
+(targets at noon, collections at 11 AM, once a day, never on Sunday). The 8 PM report says whether targets went out and how many
+of the 3 collection rounds were sent. A combined update that cannot be delivered stays queued and is tried again every minute for up to
+24 hours. `POST /report/jobs-status` (signed like the other report calls) returns a summary with no numbers, links or secrets.
+
 ## Message reader (optional, NVIDIA)
 
 With `NVIDIA_API_KEY` set, the hub asks an NVIDIA hosted model to read the few gifting-number messages the keyword rules cannot place

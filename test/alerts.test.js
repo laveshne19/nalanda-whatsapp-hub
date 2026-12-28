@@ -144,3 +144,18 @@ test('two messages in a row we cannot follow: stop asking and hand it to the tea
   assert.match(lastText, /noted|team/i);
   assert.ok(sent.length >= n1);
 });
+
+test('a combined update that cannot be delivered is kept and sent on the next try, never lost', async () => {
+  const { sent, deps } = setup(IST(14), 'gifting', 'gifting2');
+  deps.state.data.digest = [{ at: IST(14), tier: 'other', line: 'Gifting 2', text: '[Customer] +91 98111 00022 wrote: need a quote for staff gifts' }];
+  let down = true;
+  deps.openwa = { sendText: async (c, t) => { if (down && c === OWNER) throw new Error('timeout'); sent.push({ c, t }); return { messageId: 'z' + sent.length }; }, history: async () => [] };
+  deps.now = () => IST(16);
+  assert.equal(await maybeSendDigest(deps), false);
+  assert.equal(alerts(sent).length, 0);
+  assert.equal(deps.state.data.digest.length, 1, 'the message is still queued');
+  down = false;
+  assert.equal(await maybeSendDigest(deps), true);
+  assert.equal(alerts(sent).length, 1);
+  assert.equal(deps.state.data.digest.length, 0);
+});

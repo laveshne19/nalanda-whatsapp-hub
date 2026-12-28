@@ -159,21 +159,40 @@ async function maybeSendDigest(deps) {
   deps.state.data.digest = []; // taken now, so a slow send is never doubled
   deps.state._save();
   const overnight = bulk.length > 0;
+  const pause = () => new Promise((r) => setTimeout(r, deps.digestPauseMs != null ? deps.digestPauseMs : 5000));
+  const notDelivered = [];
+  // each group is sent in order; if one cannot be delivered (every number was down, say) its messages go back in the queue
+  const sendGroup = async (texts, items, gap) => {
+    for (let i = 0; i < texts.length; i++) {
+      if (!(await notifyStaff(deps, texts[i]))) {
+        notDelivered.push(...items);
+        return;
+      }
+      if (gap && i < texts.length - 1) await pause();
+    }
+  };
   if (dealerItems.length) {
     const lines = dealerItems.map((i, n) => `${n + 1}. ${i.text.replace(/\s*Wrote on 91155 13366\.?$/, '')}`);
-    for (const p of splitParts(['Dealer broadcast update (91155 13366):', '', ...lines].join('\n'))) await notifyStaff(deps, p);
+    await sendGroup(splitParts(['Dealer broadcast update (91155 13366):', '', ...lines].join('\n')), dealerItems, false);
   }
   if (other.length) {
     const head = overnight ? `Good morning. ${other.length} message${other.length === 1 ? '' : 's'} from customers came in between 8 PM and 10 AM${bulk.length ? `, plus ${bulk.length} bulk enquir${bulk.length === 1 ? 'y' : 'ies'} which follow separately` : ''}:` : 'Combined update from your WhatsApp numbers:';
-    for (const p of splitParts(compileOther(other, head).text)) await notifyStaff(deps, p);
-  } else if (bulk.length) {
-    await notifyStaff(deps, `Good morning. ${bulk.length} bulk enquir${bulk.length === 1 ? 'y' : 'ies'} came in between 8 PM and 10 AM, here ${bulk.length === 1 ? 'it is' : 'they are'}:`);
+    await sendGroup(splitParts(compileOther(other, head).text), other, false);
   }
-  for (const it of bulk.slice(0, MAX_SINGLES)) {
-    await notifyStaff(deps, it.text);
-    await new Promise((r) => setTimeout(r, deps.digestPauseMs != null ? deps.digestPauseMs : 5000));
+  if (bulk.length) {
+    const texts = [];
+    if (!other.length) texts.push(`Good morning. ${bulk.length} bulk enquir${bulk.length === 1 ? 'y' : 'ies'} came in between 8 PM and 10 AM, here ${bulk.length === 1 ? 'it is' : 'they are'}:`);
+    for (const it of bulk.slice(0, MAX_SINGLES)) texts.push(it.text);
+    if (bulk.length > MAX_SINGLES) texts.push(`${bulk.length - MAX_SINGLES} more bulk enquiries are in the team inbox.`);
+    await sendGroup(texts, bulk, true);
   }
-  if (bulk.length > MAX_SINGLES) await notifyStaff(deps, `${bulk.length - MAX_SINGLES} more bulk enquiries are in the team inbox.`);
+  const keep = deps.config.staffChat ? notDelivered.filter((i) => now - i.at < 24 * 60 * 60 * 1000) : [];
+  if (keep.length) {
+    deps.state.data.digest = [...keep, ...(deps.state.data.digest || [])];
+    deps.state._save();
+    (deps.log || (() => {}))(`[digest] ${keep.length} message(s) could not be delivered, will try again`);
+    return false;
+  }
   return true;
 }
 

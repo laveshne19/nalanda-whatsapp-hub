@@ -4,6 +4,7 @@ const { leadAlert, T } = require('./templates');
 const { summary } = require('./leads');
 const { notifyStaff, sendDirect } = require('./notify');
 const { alertStaff } = require('./alerts');
+const { dailyJobs } = require('./watch');
 
 const MIN = 60 * 1000;
 const HOUR_MS = 60 * MIN;
@@ -37,6 +38,11 @@ function buildReport(state, config, now = Date.now()) {
     `Website leads: ${n('lead_new')} new. Hot ${n('lead_hot')}, warm ${n('lead_warm')}, small ${n('lead_low')}, ` +
       `single piece ${n('lead_single')}, not interested ${n('lead_closed')}.`,
     `Passed to the team: ${n('handoff')}.`,
+    (() => {
+      const j = dailyJobs(state, now);
+      const say = { sent: 'sent', waiting: 'waiting to send', not_received: 'file not received' };
+      return `Daily targets: ${say[j.targets.status]}. Collection rounds sent: ${j.collections.roundsDoneToday} of ${j.collections.rounds}.`;
+    })(),
     ...(n('llm_read') ? [`Messages the assistant read for me: ${n('llm_read')}.`] : []),
     `Left for your team (the bot stayed quiet): ${n('silent')}. Machine messages ignored: ${n('automated')}. ` +
       `Chats where your staff replied by hand: ${n('staff_replies')}.`,
