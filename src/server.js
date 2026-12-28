@@ -278,6 +278,7 @@ if (require.main === module) {
   const payForServer = config.payOpenwa ? createClient(config.payOpenwa) : null;
   const humanize = config.humanDelay ? createHumanizer() : null; // one shared pacer, so no two chats get a reply in the same second
   const llm = config.nvidia ? createReader({ ...config.nvidia, log }) : null;
+  log(`[hub] message reader ${config.nvidia ? `on (${config.nvidia.model})` : 'off (no NVIDIA_API_KEY)'}`);
   const server = createServer({ config, state, openwa, giftingClient: giftingForServer, gifting2Client: gifting2ForServer, payClient: payForServer, humanize, llm });
   server.listen(config.port, '0.0.0.0', () => log(`[hub] listening on ${config.port}`));
 

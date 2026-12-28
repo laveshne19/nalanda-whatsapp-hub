@@ -37,6 +37,7 @@ function buildReport(state, config, now = Date.now()) {
     `Website leads: ${n('lead_new')} new. Hot ${n('lead_hot')}, warm ${n('lead_warm')}, small ${n('lead_low')}, ` +
       `single piece ${n('lead_single')}, not interested ${n('lead_closed')}.`,
     `Passed to the team: ${n('handoff')}.`,
+    ...(n('llm_read') ? [`Messages the assistant read for me: ${n('llm_read')}.`] : []),
     `Left for your team (the bot stayed quiet): ${n('silent')}. Machine messages ignored: ${n('automated')}. ` +
       `Chats where your staff replied by hand: ${n('staff_replies')}.`,
   ];

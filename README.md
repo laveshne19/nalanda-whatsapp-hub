@@ -51,6 +51,14 @@ No install step, there are no dependencies. Needs Node 20 or newer.
 - Keyword rules are in `src/intents.js`. Add a phrase and a test next to it.
 - Lead grading thresholds are in `src/leads.js` (`grade`). Confirm the real minimum order quantities with the team before changing what the bot tells customers.
 
+## Message reader (optional, NVIDIA)
+
+With `NVIDIA_API_KEY` set, the hub asks an NVIDIA hosted model to read the few gifting-number messages the keyword rules cannot place
+(`NVIDIA_MODEL`, default `nvidia/nemotron-3.5-lightning-30b-a3b`). It only sorts the message into product enquiry, something else, thanks
+or unclear. It never writes what the customer sees, only the words (phone numbers removed) are sent, it waits 5 seconds, makes at most
+400 calls a day, and falls back to the plain rules if anything goes wrong. Leave the key out to switch it off. Set it in the hosting
+panel, never in the repository.
+
 ## Daily salesperson collection messages
 
 The statements app on the office PC writes `salesperson_messages_LATEST.json`. `tools/office-pc/push-salesperson-messages.ps1`

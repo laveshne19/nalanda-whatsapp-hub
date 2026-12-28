@@ -280,6 +280,7 @@ async function handleEvent(payload, deps) {
       const known = directory.lookup(state, phone);
       // the plain rules cannot place it: let the reader take a look. It only sorts the message, our own wording does the replying.
       const seen = deps.llm ? await deps.llm.read(body) : null;
+      if (seen) state.bump('llm_read', now);
       if (seen && seen.kind === 'product_enquiry') return startQualify({ deps, chatId, phone, body, source: 'text', now });
       if (seen && seen.kind === 'chitchat') {
         state.bump('silent', now);
