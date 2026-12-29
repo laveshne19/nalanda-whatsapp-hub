@@ -51,6 +51,15 @@ No install step, there are no dependencies. Needs Node 20 or newer.
 - Keyword rules are in `src/intents.js`. Add a phrase and a test next to it.
 - Lead grading thresholds are in `src/leads.js` (`grade`). Confirm the real minimum order quantities with the team before changing what the bot tells customers.
 
+## Daily target messages from the owner's morning mails
+
+The owner's mail job sends each salesperson their target, collection and incentive mails around 11 AM. A daily routine reads the
+Owner Overview and the collection mail subjects, writes the figures into a small JSON (shape in `src/targets.js`) and runs
+`NODE_USE_ENV_PROXY=1 node tools/targets/daily-targets.js --input data.json` (add `--dry` to only print). The script builds one short
+Hinglish message per person, checks every figure against the percentage printed in the mail, picks each chat from contact names
+(exactly one match, otherwise that person is left out and named), and posts the messages signed to `/report/staff-updates`; the hub then
+sends them. The shared Ludhiana group gets numbers only, never party names or incentive details. No numbers, links or secrets live in this repo.
+
 ## Daily jobs and the early warning
 
 The target messages and the salesperson collection messages are sent by the hub, but only after the office PC posts its file
