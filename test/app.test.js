@@ -80,3 +80,23 @@ test('team inbox: a known party shows its book name, city and what it owes, an u
     assert.equal((await fetch(`${base}/app/api/dp?line=gifting&id=919811111111%40c.us`, { headers: H })).status, 404);
   } finally { srv.close(); }
 });
+
+test('team inbox: the daily jobs strip needs the login and has no numbers in it', async () => {
+  const { srv, state } = boot();
+  state.data.staffUpdate = { lastSend: '2026-12-29' };
+  await new Promise((r) => srv.listen(0, r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    assert.equal((await fetch(`${base}/app/api/jobs`)).status, 401);
+    const ok = await fetch(`${base}/app/api/login`, { method: 'POST', body: JSON.stringify({ code: 'secret-code-123' }) });
+    const cookie = ok.headers.get('set-cookie').split(';')[0];
+    const r = await fetch(`${base}/app/api/jobs`, { headers: { cookie } });
+    assert.equal(r.status, 200);
+    const j = await r.json();
+    assert.equal(j.jobs.collections.rounds, 3);
+    assert.ok(['sent', 'waiting', 'not_received'].includes(j.jobs.targets.status));
+    assert.ok(!/@c\.us|@g\.us/.test(JSON.stringify(j)));
+    const page = await (await fetch(`${base}/app`)).text();
+    assert.match(page, /id="jobs"/);
+  } finally { srv.close(); }
+});

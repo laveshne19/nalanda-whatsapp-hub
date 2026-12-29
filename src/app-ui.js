@@ -57,12 +57,15 @@ main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
 #login input{width:100%;max-width:320px;padding:13px;border:1px solid var(--line);border-radius:12px;font-size:18px;text-align:center;background:var(--card);color:var(--ink)}
 #login button{margin-top:14px;padding:13px 32px;border:0;border-radius:12px;background:var(--g);color:#fff;font-size:16px;font-weight:700}
 .empty{padding:50px;text-align:center;color:var(--mut)}
+.jobs{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 0;background:var(--bg);font-size:12px}
+.jp{padding:3px 9px;border-radius:12px;font-weight:700}.jp.ok{background:#d9f7e6;color:#0a6b3d}.jp.wait{background:#fef3c7;color:#92400e}.jp.bad{background:#fee2e2;color:#b91c1c}
 </style></head><body>
 <div id="login"><img src="/app/icon-192.png" alt=""><h2>Nalanda Inbox</h2><p class="sub">Enter your team code</p><input id="code" type="password" autocomplete="current-password"><br><button id="go">Open</button><p id="err" class="sub" style="color:#ef4444"></p></div>
 <div id="app" style="display:none;flex:1;flex-direction:column;min-height:0">
 <header><div class="brand"><img src="/app/icon-192.png" alt=""><b>Nalanda Inbox</b><span id="clock"></span></div>
 <input id="q" class="search" type="search" placeholder="Search name, city or number" autocomplete="off">
 <div class="tabs" id="tabs"></div></header>
+<div class="jobs" id="jobs"></div>
 <div class="filters" id="filters"></div>
 <main id="list"></main>
 <section id="thread"><div class="top"><button id="back">&#8592;</button><div class="av" id="tav"></div><div class="grow"><div class="nm" id="tname"></div><div class="sub" id="tsub"></div></div></div>
@@ -81,7 +84,7 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return
 function hue(s){var h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return COLORS[h%COLORS.length]}
 function api(p,o){o=o||{};o.credentials="same-origin";return fetch("/app/api/"+p,o).then(function(r){if(r.status===401){showLogin();throw new Error("auth")}return r.json()})}
 function showLogin(){$("login").style.display="block";$("app").style.display="none"}
-function showApp(){$("login").style.display="none";$("app").style.display="flex";tabs();filters();loadList();clearInterval(timer);timer=setInterval(tick,8000)}
+function showApp(){$("login").style.display="none";$("app").style.display="flex";tabs();filters();loadList();loadJobs();clearInterval(timer);timer=setInterval(tick,8000)}
 function tabs(){var h="";LINES.forEach(function(l){h+='<button class="tab'+(l[0]===line?" on":"")+'" data-l="'+l[0]+'">'+l[1]+'<span class="badge" id="bd-'+l[0]+'" style="display:none"></span></button>'});$("tabs").innerHTML=h;Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(b){b.onclick=function(){line=b.getAttribute("data-l");all=[];render();loadList();tabs()}})}
 function filters(){var h="";FILTERS.forEach(function(f){h+='<button class="f'+(f[0]===filt?" on":"")+'" data-f="'+f[0]+'">'+f[1]+'</button>'});$("filters").innerHTML=h;Array.prototype.forEach.call(document.querySelectorAll(".f"),function(b){b.onclick=function(){filt=b.getAttribute("data-f");filters();render()}})}
 function ago(ts){if(!ts)return"";var d=new Date(ts>1e12?ts:ts*1000),n=new Date();if(d.toDateString()===n.toDateString())return d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});var y=new Date(n.getTime()-864e5);if(d.toDateString()===y.toDateString())return"Yesterday";return d.toLocaleDateString([],{day:"numeric",month:"short"})}
@@ -115,7 +118,9 @@ function loadMsgs(scroll){if(!chat)return;api("messages?line="+line+"&chat="+enc
  var box=$("msgs");var atEnd=scroll||box.scrollHeight-box.scrollTop-box.clientHeight<120;box.innerHTML=h;if(atEnd)box.scrollTop=box.scrollHeight;
  var s=sugg(m,info),hh="";s.forEach(function(q,i){hh+='<button class="chip'+(i<2?" s":"")+'" data-i="'+i+'">'+esc(q)+'</button>'});$("chips").innerHTML=hh;Array.prototype.forEach.call(document.querySelectorAll("#chips .chip"),function(b){b.onclick=function(){$("txt").value=s[+b.getAttribute("data-i")];$("txt").focus()}})}).catch(function(){})}
 function closeChat(){chat=null;cur=null;$("thread").style.display="none";$("list").style.display="block";document.querySelector(".filters").style.display="flex";document.querySelector("header").style.display="block";loadList()}
-function tick(){if(chat)loadMsgs(false);else loadList()}
+var jt=0;
+function loadJobs(){api("jobs").then(function(d){var j=d.jobs;if(!j)return;var t=j.targets.status,c=j.collections,n=j.numbers||{},bad=Object.keys(n).filter(function(k){return n[k]!=="ready"});var h='<span class="jp '+(t==="sent"?"ok":t==="waiting"?"wait":"bad")+'">Targets: '+(t==="sent"?"sent today":t==="waiting"?"sending":"not received")+"</span>";h+='<span class="jp '+(c.roundsDoneToday>0?"ok":c.status==="waiting"?"wait":"bad")+'">Collections: '+c.roundsDoneToday+" of "+c.rounds+"</span>";h+=bad.length?'<span class="jp bad">Not connected: '+bad.join(", ")+"</span>":'<span class="jp ok">All numbers connected</span>';$("jobs").innerHTML=h}).catch(function(){})}
+function tick(){if(++jt%8===0)loadJobs();if(chat)loadMsgs(false);else loadList()}
 $("back").onclick=function(){if(history.state&&history.state.c)history.back();else closeChat()};
 window.addEventListener("popstate",function(){if(chat)closeChat()});
 $("snd").onclick=function(){var t=$("txt").value.trim();if(!t||!chat)return;$("snd").disabled=true;api("send",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({line:line,chat:chat,text:t})}).then(function(r){$("snd").disabled=false;if(r.ok){$("txt").value="";lastSig="";loadMsgs(true)}else{alert(r.error||"Could not send, please try again")}}).catch(function(){$("snd").disabled=false})};

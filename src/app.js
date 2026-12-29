@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const sharp = require('sharp');
 const { INDEX, MANIFEST, SW, ICON_SVG } = require('./app-ui');
 const directory = require('./directory');
+const { dailyJobs } = require('./watch');
 
 const HOUR = 3600 * 1000;
 const DAYS = 30;
@@ -149,6 +150,8 @@ async function handleApp(req, res, ctx) {
   const clientFor = (l) => (l === 'main' ? clients.main : l === 'gifting' ? clients.gifting : l === 'gifting2' ? clients.gifting2 : l === 'pay' ? clients.pay : null);
 
   try {
+    if (req.method === 'GET' && p === '/app/api/jobs') return json(200, { ok: true, jobs: dailyJobs(state) }), true;
+
     if (req.method === 'GET' && p === '/app/api/chats') {
       const c = clientFor(line);
       if (!c) return json(404, { ok: false, error: 'This number is not set up' }), true;
