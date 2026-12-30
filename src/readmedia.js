@@ -85,8 +85,63 @@ async function readSheet(buf, name) {
   }
 }
 
-/** One short line saying what a picture without words shows. Only when a vision key is configured. */
-async function describePicture(buf, mimetype, vision, fetchImpl) {
+const PICTURE_PROMPT =
+  'A customer sent this picture on WhatsApp to an electronics and gifting distributor in India. In one short plain line say what it shows: product type, brand and model if readable. If it is not a product, say what it is. No guessing.';
+
+// NVIDIA's picture model can be slow or unavailable: give it a short time, and leave it alone for a while after repeated failures
+let nvFails = 0;
+let nvSkipUntil = 0;
+
+async function describeWithNvidia(buf, nvidia, fetchImpl) {
+  if (!nvidia || !nvidia.apiKey || Date.now() < nvSkipUntil) return '';
+  try {
+    let jpg = buf;
+    try {
+      jpg = await require('sharp')(buf).rotate().resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+    } catch {
+      // send the original bytes
+    }
+    const res = await (fetchImpl || fetch)('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${nvidia.apiKey}` },
+      body: JSON.stringify({
+        model: nvidia.visionModel || 'nvidia/nemotron-3.5-super-vl-120b-a12b',
+        messages: [{ role: 'user', content: [{ type: 'text', text: PICTURE_PROMPT }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpg.toString('base64')}` } }] }],
+        max_tokens: 120,
+        temperature: 0,
+        chat_template_kwargs: { enable_thinking: false },
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const j = await res.json();
+    const t = clean(j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content).slice(0, 300);
+    nvFails = 0;
+    return t;
+  } catch {
+    if (++nvFails >= 3) {
+      nvFails = 0;
+      nvSkipUntil = Date.now() + 10 * 60 * 1000;
+    }
+    return '';
+  }
+}
+
+/** Drops the junk lines text recognition makes out of a photo (shadows, edges), keeps lines with real words. */
+function tidyOcr(text) {
+  return String(text || '')
+    .split('\n')
+    .map((l) => l.replace(/[^\w@.&%/₹+,:'"() -]+/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter((l) => {
+      const letters = (l.match(/[A-Za-z]/g) || []).length;
+      return letters >= 4 && letters / l.length >= 0.55 && /[A-Za-z]{3,}/.test(l);
+    })
+    .join(' / ');
+}
+
+/** One short line saying what a picture without words shows. Uses the Anthropic key if set, otherwise the NVIDIA key. */
+async function describePicture(buf, mimetype, vision, fetchImpl, nvidia) {
+  if ((!vision || !vision.key) && nvidia && nvidia.apiKey) return describeWithNvidia(buf, nvidia, fetchImpl);
   if (!vision || !vision.key) return '';
   try {
     const res = await (fetchImpl || fetch)('https://api.anthropic.com/v1/messages', {
@@ -128,14 +183,16 @@ async function readMedia(buf, info = {}, opts = {}) {
   if (/pdf/.test(mime) || /\.pdf$/i.test(name)) text = await readPdf(buf);
   else if (/spreadsheet|excel|csv/.test(mime) || /\.(xlsx|csv)$/i.test(name)) text = await readSheet(buf, name);
   else if (/^image\//.test(mime) || info.type === 'image' || info.type === 'sticker' || !mime) {
-    text = await ocrImage(buf);
-    if (text.replace(/\W/g, '').length < 12) {
-      const d = await describePicture(buf, mime, opts.vision, opts.fetchImpl);
-      return d ? { text: d, kind: 'photo' } : { text: '', kind: '' };
-    }
+    // the words in the picture and a description of it are read at the same time; a description wins, the words back it up
+    const [ocr, d] = await Promise.all([ocrImage(buf), describePicture(buf, mime, opts.vision, opts.fetchImpl, opts.nvidia)]);
+    const words = tidyOcr(ocr);
+    const wordsOk = words.replace(/\W/g, '').length >= 12;
+    if (d) return { text: clean(wordsOk ? `${d} Text on it: ${words.slice(0, 300)}` : d).slice(0, MAX_TEXT), kind: 'photo' };
+    if (!wordsOk) return { text: '', kind: '' };
+    text = words;
   }
   text = text.slice(0, MAX_TEXT);
   return text.replace(/\W/g, '').length >= 8 ? { text, kind: 'words' } : { text: '', kind: '' };
 }
 
-module.exports = { readMedia, ocrImage, readPdf, readSheet, describePicture };
+module.exports = { readMedia, ocrImage, readPdf, readSheet, describePicture, tidyOcr };

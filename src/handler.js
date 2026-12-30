@@ -405,7 +405,7 @@ async function readIncoming(deps, chatId, data) {
     const buf = await deps.openwa.media(chatId, data.id);
     if (!buf) return { text: '', kind: '' };
     const vision = deps.config && deps.config.vision;
-    return await (deps.readMedia || readMedia)(buf, { type: data.type, mimetype: data.mimetype || data.mimeType, filename: data.filename }, { vision, fetchImpl: deps.fetchImpl });
+    return await (deps.readMedia || readMedia)(buf, { type: data.type, mimetype: data.mimetype || data.mimeType, filename: data.filename }, { vision, nvidia: deps.config && deps.config.nvidia, fetchImpl: deps.fetchImpl });
   } catch (e) {
     if (deps.log) deps.log(`[media] could not read: ${e.message}`);
     return { text: '', kind: '' };
@@ -474,11 +474,11 @@ async function continuePending({ deps, pending, chatId, phone, body, intent, now
       return sendCatalogue({ deps, chatId, phone, body: `${(pending.meta && pending.meta.first) || ''} ${body}`.trim(), shown: body, now });
     }
     // a bare number is the answer to "how many pieces", never an order number
-    const bareNumber = /^\s*\d{1,6}\s*(pcs|pieces|piece|units|nos|qty)?\s*[.!]?\s*$/i.test(body);
+    const bareNumber = /^\s*\d{1,6}\s*(pcs|pieces|piece|units|no['’`]?s|nos|qty)?\s*[.!]?\s*$/i.test(body);
     if (['human', 'cancel', 'tracking', 'support', 'bulk'].includes(intent) && intent !== 'bulk' && !(intent === 'tracking' && bareNumber)) return null;
     const meta = pending.meta || { have: {}, asked: [] };
     if (deps.channel === 'gifting' && !meta.site) meta.site = siteOf(deps, chatId);
-    const r = chatModule(deps).step(meta, body);
+    const r = chatModule(deps).step(meta, body, await llmHint(deps, body));
     if (!r.done) {
       state.setPending(chatId, 'qualify', 24 * HOUR, now, r.meta);
       return reply(deps, chatId, r.text, 'qualify', now);
@@ -569,8 +569,25 @@ async function passToTeam({ deps, chatId, phone, body, now, kind, who, lang }) {
 
 // ---------------------------------------------------------------- finding out what the customer needs
 
+/**
+ * When the plain rules find no product and no quantity in what the customer wrote, ask the reader model what they mean.
+ * It only fills in a product and a quantity (never wording the customer sees). Null when the rules were enough or it is off.
+ */
+async function llmHint(deps, body) {
+  try {
+    if (!deps.llm || !deps.llm.extract || deps.channel !== 'gifting' || !body || String(body).trim().length < 3) return null;
+    const rules = gifting.parse(body, null);
+    if ((rules.items && rules.items.length) || rules.qty) return null;
+    const out = await deps.llm.extract(body);
+    if (out && (out.product || out.qty)) deps.state.bump('llm_read', Date.now());
+    return out && (out.product || out.qty) ? out : null;
+  } catch {
+    return null;
+  }
+}
+
 async function startQualify({ deps, chatId, phone, body, source, now, note, shown }) {
-  const r = chatModule(deps).start(body, source, chatId, siteOf(deps, chatId));
+  const r = chatModule(deps).start(body, source, chatId, siteOf(deps, chatId), await llmHint(deps, body));
   if (r.done) {
     deps.state.bump('qualified', now);
     return reply(deps, chatId, r.text, 'qualified', now, {

@@ -2,7 +2,7 @@
 require('./clock');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createReader, clean, parse } = require('../src/llm');
+const { createReader, clean, parse, parseExtract } = require('../src/llm');
 
 const reply = (content) => async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) });
 
@@ -45,4 +45,23 @@ test('the request carries the key in a header and no phone number in the body', 
   assert.match(seen.url, /\/v1\/chat\/completions$/);
   assert.equal(seen.opt.headers.authorization, 'Bearer secret-key');
   assert.ok(!/9876543210/.test(seen.opt.body));
+});
+
+test('the extractor only accepts a plain product name and a whole quantity', () => {
+  assert.deepEqual(parseExtract('{"product":"Mugs","qty":400}'), { product: 'mugs', qty: 400 });
+  assert.deepEqual(parseExtract('{"product":null,"qty":50}'), { product: null, qty: 50 });
+  assert.equal(parseExtract('{"product":null,"qty":null}'), null);
+  assert.deepEqual(parseExtract('{"product":"<script>x</script>","qty":2.5}'), null);
+  assert.equal(parseExtract('{"product":"mugs","qty":99999999}').qty, null);
+  assert.equal(parseExtract('no idea'), null);
+});
+
+test('extract asks the model for product and quantity, once per message, and says nothing when it fails', async () => {
+  let calls = 0;
+  const r = createReader({ apiKey: 'k', model: 'm', fetchImpl: async () => { calls += 1; return reply('{"product":"mugs","qty":400}')(); } });
+  assert.deepEqual(await r.extract('roxx mugs 400 no\'s'), { product: 'mugs', qty: 400 });
+  await r.extract('roxx mugs 400 no\'s');
+  assert.equal(calls, 1);
+  const down = createReader({ apiKey: 'k', model: 'm', fetchImpl: async () => { throw new Error('timeout'); } });
+  assert.equal(await down.extract('need 400 mugs'), null);
 });

@@ -35,15 +35,37 @@ function parse(content) {
   }
 }
 
+const EXTRACT_SYSTEM =
+  'You read one WhatsApp message sent to an Indian electronics and corporate gifting wholesaler. ' +
+  'Reply with JSON only, like {"product":"mugs","qty":400}. ' +
+  'product is the short plain name of the thing the customer wants (for example "mugs", "power banks", "steel bottles"), or null. ' +
+  'qty is a whole number of pieces or null. Understand Indian styles: "400 nos", "400 no\'s", "4 hundred" (400), "1k" (1000), "2 dozen" (24). ' +
+  'Use null when it is not stated. Never guess and never invent a product.';
+
+function parseExtract(content) {
+  const m = /\{[^{}]*\}/.exec(String(content || ''));
+  if (!m) return null;
+  try {
+    const j = JSON.parse(m[0]);
+    const product = typeof j.product === 'string' && /^[\p{L}0-9][\p{L}0-9 &'./+-]{1,39}$/u.test(j.product.trim()) ? j.product.trim().toLowerCase() : null;
+    const q = Number(j.qty);
+    const qty = Number.isInteger(q) && q >= 1 && q <= 1000000 ? q : null;
+    return product || qty ? { product, qty } : null;
+  } catch {
+    return null;
+  }
+}
+
 function createReader({ apiKey, model, baseUrl = 'https://integrate.api.nvidia.com', fetchImpl = fetch, timeoutMs = 5000, dailyCap = 400, now = Date.now, log = () => {} }) {
   const cache = new Map();
   let day = '';
   let used = 0;
 
-  async function read(text) {
+  async function ask(system, text, parser, tag) {
     const t = clean(text);
     if (!apiKey || t.length < 3) return null;
-    if (cache.has(t)) return cache.get(t);
+    const ck = `${tag}|${t}`;
+    if (cache.has(ck)) return cache.get(ck);
     const d = istDay(now());
     if (d !== day) { day = d; used = 0; }
     if (used >= dailyCap) return null;
@@ -54,7 +76,7 @@ function createReader({ apiKey, model, baseUrl = 'https://integrate.api.nvidia.c
         headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
           model,
-          messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: t }],
+          messages: [{ role: 'system', content: system }, { role: 'user', content: t }],
           max_tokens: 60,
           temperature: 0,
           chat_template_kwargs: { enable_thinking: false },
@@ -63,10 +85,10 @@ function createReader({ apiKey, model, baseUrl = 'https://integrate.api.nvidia.c
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const j = await res.json();
-      const out = parse(j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content);
+      const out = parser(j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content);
       if (!out) return null;
       if (cache.size >= 200) cache.delete(cache.keys().next().value);
-      cache.set(t, out);
+      cache.set(ck, out);
       return out;
     } catch (e) {
       log(`[llm] ${e.message}`);
@@ -74,7 +96,10 @@ function createReader({ apiKey, model, baseUrl = 'https://integrate.api.nvidia.c
     }
   }
 
-  return { read };
+  return {
+    read: (text) => ask(SYSTEM, text, parse, 'read'),
+    extract: (text) => ask(EXTRACT_SYSTEM, text, parseExtract, 'extract'),
+  };
 }
 
-module.exports = { createReader, clean, parse, KINDS };
+module.exports = { createReader, clean, parse, parseExtract, KINDS };

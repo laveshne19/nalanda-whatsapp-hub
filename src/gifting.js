@@ -28,6 +28,16 @@ const PRODUCTS = [
   ['backpack or laptop bag', 'backpacks', /\b(back\s?packs?|laptop\s+bags?|bags?|sling\s+bags?)\b/i],
   ['trolley bag or luggage', 'trolley bags', /\b(trolleys?|luggage|suitcases?)\b/i],
   ['water bottle or flask', 'bottles and flasks', /\b(bottles?|flasks?|sippers?|tumblers?|thermos|drinkware)\b/i],
+  ['mug or cup', 'mugs', /\b(mugs?|coffee\s+mugs?|tea\s+cups?|cups?|tea\s+sets?|coffee\s+sets?)\b/i],
+  ['glassware', 'glassware sets', /\b(glassware|glass\s+sets?|wine\s+glass(es)?|water\s+glass(es)?)\b/i],
+  ['diary, notebook or pen', 'diaries and pens', /\b(diar(y|ies)|note\s?books?|pens?(?!\s*drive)|stationery|planners?)\b/i],
+  ['T-shirt or cap', 't-shirts and caps', /\b(t-?shirts?|caps?|hoodies?|jackets?|uniforms?)\b/i],
+  ['umbrella', 'umbrellas', /\b(umbrellas?)\b/i],
+  ['wallet or keychain', 'wallets and keychains', /\b(wallets?|key\s?chains?|key\s?rings?|card\s+holders?)\b/i],
+  ['clock', 'clocks', /\b(wall\s+clocks?|table\s+clocks?|clocks?)\b/i],
+  ['showpiece or photo frame', 'showpieces', /\b(photo\s+frames?|showpieces?|trophy|trophies|plaques?|idols?)\b/i],
+  ['cushion, blanket or towel', 'home textiles', /\b(cushions?|blankets?|towels?|bedsheets?|quilts?)\b/i],
+  ['planter', 'planters', /\b(planters?)\b/i],
   ['lunch box or tiffin', 'lunch boxes', /\b(lunch\s?box(es)?|tiffins?)\b/i],
   ['mixer grinder or juicer', 'mixer grinders', /\b(mixers?|grinders?|juicers?|blenders?)\b/i],
   ['air fryer', 'air fryers', /\b(air\s?fryers?)\b/i],
@@ -87,7 +97,7 @@ const AUDIENCES = [
   [/\b(doctors?|mrs?|medical\s+reps?|field\s+(force|staff))\b/i, 'doctors and the field team'],
 ];
 
-const BRANDS = /\b(boat|portronics|samsung|philips|borosil|prestige|havells|bajaj|usha|lifelong|cello|bonjour|larah|hydra|kraft|whirlpool|haier|ifb|skyline|crompton|belkin|milton|tupperware|noise|fire-?boltt|oneplus|realme|xiaomi|jbl|sony|lg|apple|dell|lenovo|vega|safari|american\s+tourister|wildcraft|model|series|sku)\b/i;
+const BRANDS = /\b(boat|portronics|samsung|philips|borosil|prestige|havells|bajaj|usha|lifelong|roxx|la\s+opala|cello|bonjour|larah|hydra|kraft|whirlpool|haier|ifb|skyline|crompton|belkin|milton|tupperware|noise|fire-?boltt|oneplus|realme|xiaomi|jbl|sony|lg|apple|dell|lenovo|vega|safari|american\s+tourister|wildcraft|model|series|sku)\b/i;
 
 const HINGLISH = /[\u0900-\u097F]|\b(chahiye|chaiye|chahie|kitna|kitne|kya|hai|hain|bhej|bhejo|batao|bataiye|bata|dijiye|dijiyega|kijiye|aap|aapka|aapke|mujhe|humein|hume|abhi|nahi|nahin|haan|karna|karo|kar|bhai|ji|lena|dena|rate|kab|kahan|kaise|wala|wali)\b/i;
 const isHinglish = (t) => {
@@ -105,6 +115,7 @@ function scale(n, suffix) {
 }
 const inr = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
 const HEADCOUNT = /^\s*(employees?|people|persons?|staff|members?|clients?|dealers?|distributors?|guests?|participants?|delegates?|students?|workers?|associates?|recipients?|heads?|ppl)\b/i;
+const UNITISH = /^\s*(ml|ltrs?|litres?|liters?|l\b|gms?\b|grams?|kgs?\b|cm|mm|mah|gb|tb|w\b|watts?|inch(es)?|"|hz|mp|oz|pcs\s+box)/i;
 const MONEYISH = /^\s*(rs\.?|rupees|inr|₹|\/-|k\b|thousand|lakh|lac|per\s)/i;
 
 const PLURAL = Object.fromEntries(PRODUCTS.map((p) => [p[0], p[1]]));
@@ -132,7 +143,7 @@ function parseItems(text) {
     while ((m = re.exec(qtySeg))) {
       const after = qtySeg.slice(m.index + m[0].length);
       const before = qtySeg.slice(Math.max(0, m.index - 12), m.index);
-      if (HEADCOUNT.test(after) || MONEYISH.test(after) || /(₹|rs\.?|inr|budget|under|upto|up to|above|below)\s*$/i.test(before)) continue;
+      if (HEADCOUNT.test(after) || MONEYISH.test(after) || UNITISH.test(after) || /(₹|rs\.?|inr|budget|under|upto|up to|above|below)\s*$/i.test(before)) continue;
       const v = scale(num(m[1]), m[2]);
       if (v >= 1 && v <= 100000 && !/^(19|20)\d\d$/.test(m[1])) { qty = v; break; }
     }
@@ -190,6 +201,14 @@ function parseCompany(t) {
   return m ? m[1].trim() : null;
 }
 
+/** What a reader model understood when the plain rules found nothing: { product, qty }. Folded in like any other reading. */
+function applyHint(got, hint) {
+  if (!hint) return got;
+  if (!got.items && hint.product) got.items = [{ product: hint.product, qty: hint.qty || null }];
+  if (!got.qty && hint.qty && !(got.items || []).some((i) => i.qty)) got.qty = hint.qty;
+  return got;
+}
+
 /** Everything we can read out of one message. `asking` is the thing we asked last. */
 function parse(text, asking) {
   const t = stripUrls(text).trim();
@@ -205,13 +224,13 @@ function parse(text, asking) {
     if (v >= 1 && v <= 100000) out.headcount = v;
   }
   if (/\b(each|every|per)\s+(model|item|product|variant)\b|\bof\s+each\b/i.test(t)) out.each = true;
-  const generalQty = t.match(/\b(\d[\d,]*)\s*(?:pcs?|pieces?|nos\.?|units?|sets?|gifts?)\b/i) || t.match(/\b(?:qty|quantity|total|need|require|want)\D{0,12}(\d[\d,]*)\b/i);
+  const generalQty = t.match(/\b(\d[\d,]*)\s*(?:pcs?|pieces?|no['’`]?s\b|nos\.?|no\.|numbers?|units?|sets?|gifts?|boxes|cartons?)(?![a-z])/i) || t.match(/\b(?:qty|quantity|total|need|require|want)\D{0,12}(\d[\d,]*)\b/i);
   if (generalQty) {
     const v = num(generalQty[1]);
     if (v >= 1 && v <= 100000) out.qty = v;
   }
   if ((asking === 'qty' || asking === 'qty+budget') && !out.qty && !out.items) {
-    const bare = t.match(/^\s*(\d[\d,]*)\s*(?:only|pcs?|pieces?|each|nos)?\s*[.!]?\s*$/i);
+    const bare = t.match(/^\s*(\d[\d,]*)\s*(?:only|pcs?|pieces?|each|no['’`]?s|nos)?\s*[.!]?\s*$/i);
     if (bare) {
       const v = num(bare[1]);
       if (asking === 'qty' || v <= 500) out.qty = v;
@@ -330,6 +349,7 @@ function nextAsks(meta) {
   const asked = (k) => (meta.asked || []).filter((x) => x === k).length;
   const items = h.items || [];
   const hasQty = h.qty || h.headcount || (items.length && items.every((i) => i.qty));
+  if (items.length && hasQty) return []; // product and quantity are enough, the team asks for the rest while quoting
   const order = [];
   if (!items.length) order.push('what');
   if (!hasQty) order.push('qty');
@@ -433,11 +453,12 @@ function mergeInto(meta, got) {
 function finish(meta, lead = '') {
   const big = totalQty(meta.have) >= BIG_ORDER;
   const hi = meta.lang === 'hi';
+  const what = itemLine(meta.have);
   const text =
     (lead || '') +
     (hi
-      ? 'Theek hai sir, note kar liya. Ye details hamari team ko bhej di hain, wo aapko yahin best options aur rate bhej dengi.' + (big ? ' Hamari team aapko 11 AM se 7 PM ke beech, Monday se Saturday call bhi karegi.' : '')
-      : 'Okay sir, noted. I am sharing this with our team, they will send you the best options and rates here shortly.' + (big ? ' Our team will also call you between 11 AM and 7 PM, Monday to Saturday.' : ''));
+      ? (what ? `Ji sir, ${what} note kar liya. ` : 'Theek hai sir, note kar liya. ') + 'Main check karke best price yahin share karta hoon, hamari team bhi aapko jaldi message karegi.' + (big ? ' Hamari team aapko 11 AM se 7 PM ke beech, Monday se Saturday call bhi karegi.' : '')
+      : (what ? `Yes sir, noted: ${what}. ` : 'Okay sir, noted. ') + 'I am checking this and will share the best price with you here shortly, our team will also message you.' + (big ? ' Our team will also call you between 11 AM and 7 PM, Monday to Saturday.' : ''));
   return { text, meta, done: true, big, summary: summary(meta) };
 }
 
@@ -459,10 +480,10 @@ function composeAsk(meta, asks) {
 }
 
 /** Start the chat. Returns { text, meta, done }. */
-function start(body, source, seed = '', site = '') {
+function start(body, source, seed = '', site = '', hint = null) {
   const meta = { source: source || 'text', have: {}, asked: [], turns: 0, pics: 1, seed, first: String(body || '').slice(0, 200), module: 'gifting', site };
   meta.lang = isHinglish(body) ? 'hi' : 'en';
-  const got = parse(body, null);
+  const got = applyHint(parse(body, null), hint);
   mergeInto(meta, got);
   const ans = answerFor(body, site);
   if (ans && ans.key === 'location') meta.have.locationAsked = true;
@@ -485,7 +506,7 @@ function start(body, source, seed = '', site = '') {
 }
 
 /** Take the customer's next message. Returns { text, meta, done }. */
-function step(meta, body) {
+function step(meta, body, hint = null) {
   meta.turns = (meta.turns || 0) + 1;
   if (isHinglish(body)) meta.lang = 'hi';
   const asked = meta.asked || [];
@@ -499,7 +520,7 @@ function step(meta, body) {
   const lastTwo = asked.slice(-2);
   let asking = lastTwo.find(open) || asked[asked.length - 1] || null;
   if (lastTwo.includes('qty') && lastTwo.includes('budget') && open('qty') && open('budget')) asking = 'qty+budget';
-  const got = parse(body, asking);
+  const got = applyHint(parse(body, asking), hint);
   mergeInto(meta, got);
   const ans = answerFor(body, meta.site);
   if (ans && ans.key === 'location') meta.have.locationAsked = true;
@@ -512,9 +533,10 @@ function step(meta, body) {
     return finish(meta, meta.lang === 'hi' ? 'Zaroor sir, availability hamari team se check karwa leta hoon. ' : 'Sure sir, let me have our team check the availability. ');
   }
   meta.misses = heard || ans ? 0 : (meta.misses || 0) + 1;
-  if (meta.misses >= 2) return finish(meta, meta.lang === 'hi' ? 'Sorry sir, main ye theek se samajh nahi paaya. ' : 'Sorry sir, I am not able to follow this properly. ');
+  if (meta.misses >= 2) return finish(meta, '');
   if (asks.length === 0 || asked.length >= MAX_ASKS || meta.turns >= MAX_TURNS) return finish(meta, (ans ? ans.text + ' ' : '') + ack);
-  const lead = (ans ? ans.text + ' ' : '') + (ack || (!heard && !ans ? (meta.lang === 'hi' ? 'Sorry sir, samajh nahi aaya. ' : meta.turns % 2 ? 'Sorry sir, I did not get that. ' : 'Sorry sir, please say that once more. ') : ''));
+  const known = (meta.have.items || []).length > 0 || meta.have.qty;
+  const lead = (ans ? ans.text + ' ' : '') + (ack || (!heard && !ans ? (known ? (meta.lang === 'hi' ? 'Ji sir. ' : 'Okay sir. ') : meta.lang === 'hi' ? 'Sorry sir, samajh nahi aaya. ' : meta.turns % 2 ? 'Sorry sir, I did not get that. ' : 'Sorry sir, please say that once more. ') : ''));
   return { text: lead + composeAsk(meta, asks), meta, done: false };
 }
 

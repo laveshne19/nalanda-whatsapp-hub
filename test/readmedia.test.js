@@ -41,3 +41,22 @@ test('a customer picture of a requirement is read and the chat carries on with i
   assert.ok(sent.length >= 1);
   assert.doesNotMatch(sent.join(' '), /send me a picture/i);
 });
+
+test('a picture is described by the NVIDIA picture model when only the NVIDIA key is set, and it backs off after repeated failures', async () => {
+  const { describePicture } = require('../src/readmedia');
+  const png = await require('sharp')({ create: { width: 40, height: 40, channels: 3, background: '#fff' } }).png().toBuffer();
+  let seen;
+  const ok = async (url, opt) => { seen = { url, body: JSON.parse(opt.body), auth: opt.headers.authorization }; return { ok: true, json: async () => ({ choices: [{ message: { content: 'ROXX Uno Cobalt Blue porcelain mug in a retail box' } }] }) }; };
+  const d = await describePicture(png, 'image/png', null, ok, { apiKey: 'nv-key', visionModel: 'vl-model' });
+  assert.match(d, /ROXX Uno Cobalt Blue porcelain mug/);
+  assert.equal(seen.body.model, 'vl-model');
+  assert.match(seen.body.messages[0].content[1].image_url.url, /^data:image\/jpeg;base64,/);
+  assert.equal(seen.auth, 'Bearer nv-key');
+  assert.equal(await describePicture(png, 'image/png', null, ok, null), '');
+  let n = 0;
+  const bad = async () => { n += 1; return { ok: false, status: 503, json: async () => ({}) }; };
+  for (let i = 0; i < 3; i++) assert.equal(await describePicture(png, 'image/png', null, bad, { apiKey: 'k' }), '');
+  assert.equal(n, 3);
+  assert.equal(await describePicture(png, 'image/png', null, bad, { apiKey: 'k' }), '', 'backing off');
+  assert.equal(n, 3, 'no further calls while backing off');
+});

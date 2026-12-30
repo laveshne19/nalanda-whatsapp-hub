@@ -34,7 +34,8 @@ test('a question is answered from the website facts, then the chat goes on', () 
   const r = g.start('Do you give GST invoice? we need 500 bluetooth speakers', 'text', 'a');
   assert.match(r.text, /GST invoice/);
   assert.match(r.text, /500 Bluetooth speakers/);
-  assert.equal(r.done, false);
+  assert.match(r.text, /best price/);
+  assert.equal(r.done, true); // product and quantity are known, the team takes it from here
 });
 
 test('a complete enquiry is closed in one go and handed over with a summary', () => {
@@ -84,18 +85,34 @@ test('a chat the team has already written in is left alone, a first time writer 
   assert.ok((await run([{ id: 'b', fromMe: false, body: 'hello' }])).length > 0);
 });
 
-test('a simple enquiry only asks for budget and the exact product, never customisation, then hands over', () => {
-  let r = g.start('Need 50 dinner sets', 'text', 'q');
-  assert.equal(r.done, false);
-  assert.match(r.text, /budget/i);
-  assert.match(r.text, /brand or model/i);
-  assert.ok(!/logo|brand(ed|ing)|custom|personali|occasion|which city|by when/i.test(r.text.replace(/brand or model/i, '')));
-  r = g.step(r.meta, 'around 3000 each, Larah');
+test('product and quantity known: no quiz, a plain yes, checking the best price, then handed over', () => {
+  const r = g.start('Need 50 dinner sets', 'text', 'q');
   assert.equal(r.done, true);
+  assert.match(r.text, /Yes sir, noted: 50 dinner sets/);
+  assert.match(r.text, /best price/);
+  assert.ok(!/logo|custom|budget/i.test(r.text));
   assert.match(r.summary, /50 dinner sets/);
-  assert.match(r.summary, /3,000/);
-  assert.match(r.summary, /Larah/);
-  assert.ok(!/logo|custom/i.test(r.text));
+});
+
+test('a product with no quantity still asks for the quantity, once and plainly', () => {
+  let r = g.start('Need dinner sets', 'text', 'q');
+  assert.equal(r.done, false);
+  assert.match(r.text, /how many/i);
+  r = g.step(r.meta, '200 nos');
+  assert.equal(r.done, true);
+  assert.match(r.text, /Yes sir, noted: 200 dinner sets/);
+});
+
+test('quantities written the Indian way are read: 400 nos, 400 no\'s, 400 no’s, 400 numbers', () => {
+  for (const t of ['400 nos', "400 no's", '400 no’s', '400 numbers', '400 No.', '400 pcs']) assert.equal(g.parse(t, null).qty, 400, t);
+  assert.equal(g.parse('250 ml mug', null).items[0].qty, null, 'a size is not a quantity');
+});
+
+test('mugs and other gifting items are understood, with the brand from a picture', () => {
+  assert.equal(g.parse('Just spoke regarding mugs', null).items[0].product, 'mug or cup');
+  assert.equal(g.parse('ROXX UNO COBALT BLUE PORCELAIN MUG', null).items[0].product, 'mug or cup');
+  assert.equal(g.parse('need 100 diaries and 100 pens', null).items[0].product, 'diary, notebook or pen');
+  assert.equal(g.parse('pen drive 64gb', null).items, undefined);
 });
 
 test('a budget followed by a city name is not read as lakhs', () => {
@@ -208,4 +225,29 @@ test('with the model switched off, the old behaviour stays', async () => {
   const { sent, deps, ev } = chatDeps();
   await handleEvent(ev('please share the details of your accountant person', 1), deps);
   assert.equal(sent.filter((m) => m.c.startsWith('919876543210')).length, 1);
+});
+
+test('the Roxx mug chat: a picture, "spoke regarding mugs", "400 no\'s" ends with yes, checking the best price, never an apology', async () => {
+  const { sent, deps, ev } = chatDeps({ rest: { readMedia: async () => ({ text: 'ROOC uno cosa sive / Always Special PORCELAIN MUG / roxx.in roxxhome', kind: 'words' }) } });
+  await handleEvent(ev('Hi', 1), deps);
+  await handleEvent(ev('', 2, 'image'), deps);
+  await handleEvent(ev('Just spoke regarding mugs', 3), deps);
+  await handleEvent(ev("400 no’s", 4), deps);
+  const out = sent.filter((m) => m.c.startsWith('919876543210')).map((m) => m.t);
+  assert.ok(out.length >= 2);
+  assert.ok(!out.some((t) => /sorry|not able to follow|did not get/i.test(t)), out.join(' | '));
+  const last = out[out.length - 1];
+  assert.match(last, /Yes sir, noted: 400 mugs/);
+  assert.match(last, /best price/);
+  assert.ok(deps.state.data.digest.some((d) => /400 mugs/i.test(d.text)) || sent.some((m) => m.c === '919999900000@c.us' && /400 mugs/i.test(m.t)));
+});
+
+test('a product the rules do not know is read by the model, and the customer gets a plain yes', async () => {
+  const llm = { extract: async () => ({ product: 'kulhad', qty: 400 }) };
+  const { sent, deps, ev } = chatDeps({ rest: { llm } });
+  await handleEvent(ev('Roxx ke 400 chai ke kulhad chahiye bhai', 1), deps);
+  const out = sent.filter((m) => m.c.startsWith('919876543210')).map((m) => m.t);
+  assert.ok(out.length >= 1);
+  assert.ok(!out.some((t) => /sorry|not able to follow|did not get/i.test(t)));
+  assert.match(out[out.length - 1], /400 kulhad/i);
 });
