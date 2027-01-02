@@ -18,12 +18,12 @@ function createClient({ baseUrl, apiKey, sessionId, fetchImpl = fetch, timeoutMs
   const base = String(baseUrl).replace(/\/+$/, '');
   const enc = encodeURIComponent(sessionId);
 
-  async function sendText(chatId, text) {
+  async function sendText(chatId, text, ms = timeoutMs) {
     const res = await fetchImpl(`${base}/api/sessions/${enc}/messages/send-text`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey },
       body: JSON.stringify({ chatId, text: String(text).slice(0, 4000) }),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(ms),
     });
     if (!res.ok) {
       // 429 SEND_PACING_LIMITED is expected when the daily cap is reached

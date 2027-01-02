@@ -26,8 +26,17 @@ async function maybeSendNews({ state, openwa, log = () => {}, fetchImpl = fetch,
   if (news.hour === key) return false;
 
   const chats = await openwa.listChats(300);
-  const groups = chats.filter((c) => /@g\.us$/.test(String(c.id)) && String(c.name || '').trim().toLowerCase() === GROUP.toLowerCase());
-  if (groups.length !== 1) return false; // not created yet, or two with the same name: never guess
+  const plain = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const groups = chats.filter((c) => /@g\.us$/.test(String(c.id)) && plain(c.name) === plain(GROUP));
+  if (groups.length !== 1) {
+    // not created yet, or two with the same name: never guess, but say why once an hour
+    if (news.missed !== key) {
+      news.missed = key;
+      const near = chats.filter((c) => plain(c.name).includes('north')).map((c) => `${c.name} (${String(c.id).split('@')[1]})`);
+      log(`[news] waiting: ${groups.length} groups named "${GROUP}" among ${chats.length} chats; similar: ${near.join(', ') || 'none'}`);
+    }
+    return false;
+  }
 
   const res = await fetchImpl(FEED, { signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`news feed HTTP ${res.status}`);
@@ -38,7 +47,7 @@ async function maybeSendNews({ state, openwa, log = () => {}, fetchImpl = fetch,
   news.hour = key; // saved before sending, so a slow or failed send is never repeated
   news.sent = [...news.sent, ...items.map((x) => x.link)].slice(-300);
   state._save();
-  await openwa.sendText(String(groups[0].id), compose(items, ist.slice(11, 16)));
+  await openwa.sendText(String(groups[0].id), compose(items, ist.slice(11, 16)), 90000); // typing a long message takes a while
   log(`[news] sent ${items.length} stories`);
   return true;
 }
