@@ -204,9 +204,17 @@ async function handleEvent(payload, deps) {
       const peek = seen.text ? ` (it says: ${seen.text.replace(/\s+/g, ' ').slice(0, 160)})` : '';
       return passToTeam({ deps, chatId, phone, body: seen.text || '', now, who: known && known.n, kind: `Sent ${what}${peek}`, lang: 'hi' });
     }
+    // Papers that are not about a product (rent agreement, ID, bank slip...): no quiz and no reply, the owner gets one note.
+    const openQ = state.peekPending(chatId, now);
+    if ((seen.text ? !PRODUCT_TEXT(seen.text) : data.type === 'document') && !(openQ && openQ.kind === 'qualify')) {
+      state.bump('silent', now);
+      const peek = seen.text ? ` (it says: ${seen.text.replace(/\s+/g, ' ').slice(0, 160)})` : '';
+      await alertStaff(deps, staffNote(`Sent a ${data.type === 'document' ? 'file' : 'picture'} that is not about a product, I did not reply${peek}`, `+${phone || 'unknown'}`, seen.text || '') + via(deps, chatId), { kind: 'Sent a file, no reply' });
+      return { action: 'silent_nonproduct_media' };
+    }
     if (seen.text) {
       const openP = state.peekPending(chatId, now);
-      const kindP = /^(document)$/.test(data.type || '') ? 'document' : 'picture';
+      const kindP =/^(document)$/.test(data.type || '') ? 'document' : 'picture';
       const label = seen.kind === 'photo' ? `(photo: ${seen.text})` : seen.text;
       if (openP && openP.kind === 'qualify') return continuePending({ deps, pending: openP, chatId, phone, body: seen.text, intent: 'qualify', now });
       if (!openP) return startQualify({ deps, chatId, phone, body: seen.text, source: kindP, now, note: `Customer sent a ${kindP}, it says: ${label.slice(0, 200)}`, shown: label });

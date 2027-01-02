@@ -343,3 +343,10 @@ test('a model name written without a # is not taken for an order code', async ()
   assert.equal(classify('Rockerz450 price please').orderNumber, null);
   assert.equal(classify('track order AB3CDEF45').orderNumber, 'AB3CDEF45');
 });
+
+test('a file that is not about a product (rent agreement style) gets no reply at all', async () => {
+  const { deps, sent } = setup();
+  const r = await handleEvent(msg('', { type: 'document' }), deps);
+  assert.equal(r.action, 'silent_nonproduct_media');
+  assert.equal(sent.filter((s) => s.chatId === CUSTOMER).length, 0);
+});
