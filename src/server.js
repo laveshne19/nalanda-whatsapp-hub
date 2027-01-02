@@ -24,6 +24,7 @@ const directory = require('./directory');
 const health = require('./health');
 const { maybeWatchDaily, dailyJobs } = require('./watch');
 const { createReader } = require('./llm');
+const { maybeSendNews } = require('./news');
 
 const MAX_BODY = 256 * 1024;
 const MAX_LEAD_BODY = 32 * 1024;
@@ -353,6 +354,7 @@ if (require.main === module) {
     collections.maybeSendCollections(deps).catch((e) => log(`[collections] ${e.message}`));
     scanPayments(deps).catch((e) => log(`[paymentlog] ${e.message}`));
     maybeSendPaymentSummary(deps).catch((e) => log(`[paymentlog] ${e.message}`));
+    maybeSendNews(deps).catch((e) => log(`[news] ${e.message}`));
   };
   setInterval(tick, 60 * 1000).unref();
 

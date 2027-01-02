@@ -21,6 +21,9 @@ company WhatsApp number.
 - A report arrives every evening (default 8pm India time).
 - Message the bot `report` for today's numbers, `leads` for who needs a call, `done ABC123` when you have called.
 
+**News group**
+- Every hour from 7am to 10pm India time, up to 10 fresh north24.in headlines with links go to the one group named `North 24 News`. Nothing is sent until that group exists.
+
 ## Not built yet
 Payment follow-ups from Zoho Books or Tally, and offer broadcasts. Both will reuse this service.
 

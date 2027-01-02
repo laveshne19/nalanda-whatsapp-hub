@@ -1,0 +1,46 @@
+'use strict';
+// Hourly news digest to one WhatsApp group, found by its exact name. Nothing is sent until that group exists.
+
+const FEED = 'https://north24.in/hi/rss.xml';
+const GROUP = 'North 24 News';
+
+const unescape = (s) => s.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&(amp|lt|gt|quot|#39|apos);/g, (m, k) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'" })[k]).trim();
+
+function parseFeed(xml) {
+  return [...String(xml).matchAll(/<item>([\s\S]*?)<\/item>/g)]
+    .map(([, item]) => ({
+      title: unescape((item.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''),
+      link: unescape((item.match(/<link>([\s\S]*?)<\/link>/) || [])[1] || ''),
+    }))
+    .filter((x) => x.title && x.link.startsWith('https://north24.in/'));
+}
+
+const compose = (items, time) => [`*नॉर्थ 24 | ${time} की बड़ी खबरें*`, ...items.map((x, i) => `${i + 1}. ${x.title}\n${x.link}`), 'सभी खबरें: https://north24.in'].join('\n\n');
+
+async function maybeSendNews({ state, openwa, log = () => {}, fetchImpl = fetch, now = new Date() }) {
+  const ist = new Date(now.getTime() + 5.5 * 3600 * 1000).toISOString();
+  const hour = Number(ist.slice(11, 13));
+  if (hour < 7 || hour > 22) return false; // no messages at night
+  const key = ist.slice(0, 13);
+  const news = state.data.news || (state.data.news = { hour: null, sent: [] });
+  if (news.hour === key) return false;
+
+  const chats = await openwa.listChats(300);
+  const groups = chats.filter((c) => /@g\.us$/.test(String(c.id)) && String(c.name || '').trim().toLowerCase() === GROUP.toLowerCase());
+  if (groups.length !== 1) return false; // not created yet, or two with the same name: never guess
+
+  const res = await fetchImpl(FEED, { signal: AbortSignal.timeout(30000) });
+  if (!res.ok) throw new Error(`news feed HTTP ${res.status}`);
+  const items = parseFeed(await res.text()).filter((x) => !news.sent.includes(x.link)).slice(0, 10);
+  if (!items.length) return false;
+
+  if (news.hour === key) return false; // another tick got here first
+  news.hour = key; // saved before sending, so a slow or failed send is never repeated
+  news.sent = [...news.sent, ...items.map((x) => x.link)].slice(-300);
+  state._save();
+  await openwa.sendText(String(groups[0].id), compose(items, ist.slice(11, 16)));
+  log(`[news] sent ${items.length} stories`);
+  return true;
+}
+
+module.exports = { maybeSendNews, parseFeed, compose };
