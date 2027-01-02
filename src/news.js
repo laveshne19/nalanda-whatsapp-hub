@@ -17,7 +17,21 @@ function parseFeed(xml) {
 
 const compose = (items, time) => [`*नॉर्थ 24 | ${time} की बड़ी खबरें*`, ...items.map((x, i) => `${i + 1}. ${x.title}\n${x.link}`), 'सभी खबरें: https://north24.in'].join('\n\n');
 
-async function maybeSendNews({ state, openwa, log = () => {}, fetchImpl = fetch, now = new Date() }) {
+// The group may sit on any of our numbers: the first number that has it sends, the main admin number first.
+async function findGroup(clients) {
+  const plain = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const seen = [];
+  for (const client of clients.filter(Boolean)) {
+    let chats;
+    try { chats = await client.listChats(300); } catch (e) { seen.push(e.message); continue; }
+    const groups = chats.filter((c) => /@g\.us$/.test(String(c.id)) && plain(c.name) === plain(GROUP));
+    if (groups.length === 1) return { client, id: String(groups[0].id) };
+    seen.push(`${groups.length} of ${chats.length} chats`); // two with the same name: never guess
+  }
+  return { seen };
+}
+
+async function maybeSendNews({ state, openwa, giftingClient, payClient, gifting2Client, log = () => {}, fetchImpl = fetch, now = new Date() }) {
   const ist = new Date(now.getTime() + 5.5 * 3600 * 1000).toISOString();
   const hour = Number(ist.slice(11, 13));
   if (hour < 7 || hour > 22) return false; // no messages at night
@@ -25,15 +39,11 @@ async function maybeSendNews({ state, openwa, log = () => {}, fetchImpl = fetch,
   const news = state.data.news || (state.data.news = { hour: null, sent: [] });
   if (news.hour === key) return false;
 
-  const chats = await openwa.listChats(300);
-  const plain = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const groups = chats.filter((c) => /@g\.us$/.test(String(c.id)) && plain(c.name) === plain(GROUP));
-  if (groups.length !== 1) {
-    // not created yet, or two with the same name: never guess, but say why once an hour
+  const found = await findGroup([giftingClient, openwa, gifting2Client, payClient]);
+  if (!found.client) {
     if (news.missed !== key) {
       news.missed = key;
-      const near = chats.filter((c) => plain(c.name).includes('north')).map((c) => `${c.name} (${String(c.id).split('@')[1]})`);
-      log(`[news] waiting: ${groups.length} groups named "${GROUP}" among ${chats.length} chats; similar: ${near.join(', ') || 'none'}`);
+      log(`[news] waiting: no number has one group named "${GROUP}" (${found.seen.join('; ')})`);
     }
     return false;
   }
@@ -47,9 +57,9 @@ async function maybeSendNews({ state, openwa, log = () => {}, fetchImpl = fetch,
   news.hour = key; // saved before sending, so a slow or failed send is never repeated
   news.sent = [...news.sent, ...items.map((x) => x.link)].slice(-300);
   state._save();
-  await openwa.sendText(String(groups[0].id), compose(items, ist.slice(11, 16)), 90000); // typing a long message takes a while
+  await found.client.sendText(found.id, compose(items, ist.slice(11, 16)), 90000); // typing a long message takes a while
   log(`[news] sent ${items.length} stories`);
   return true;
 }
 
-module.exports = { maybeSendNews, parseFeed, compose };
+module.exports = { maybeSendNews, parseFeed, compose, findGroup };

@@ -23,3 +23,12 @@ test('news goes once an hour, only to the one named group', async () => {
   assert.equal(await maybeSendNews(at(20)), false); // 1:30 AM in India
   assert.equal(sent.length, 1);
 });
+
+test('the group is found on whichever number has it, admin number first', async () => {
+  const has = (id) => ({ listChats: async () => [{ id, name: 'North24 News' }] });
+  const none = { listChats: async () => { throw new Error('down'); } };
+  const { findGroup } = require('../src/news');
+  assert.equal((await findGroup([has('a@g.us'), has('b@g.us')])).id, 'a@g.us');
+  assert.equal((await findGroup([null, none, has('b@g.us')])).id, 'b@g.us');
+  assert.equal((await findGroup([none])).client, undefined);
+});
